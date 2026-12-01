@@ -1,0 +1,106 @@
+
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101c2c">
+
+  <meta name="description" content="বহুবর্ষী ফাইন্যান্স — পারিবারিক আয়, ব্যয়, বাজেট, সঞ্চয়, বিনিয়োগ ও ঋণ ব্যবস্থাপনা।">
+
+  <title>বহুবর্ষী ফাইন্যান্স</title>
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+
+  <link rel="icon" href="icons/icon-192.png">
+</head>
+
+<body>
+
+  <div id="app">
+
+    <!-- অ্যাপের হেডার -->
+    <header id="app-header">
+      <div class="brand">
+        <h1>বহুবর্ষী ফাইন্যান্স</h1>
+        <p>MULTI-YEAR FINANCE</p>
+      </div>
+
+      <div id="connection-status" aria-live="polite">
+        সংযোগ পরীক্ষা হচ্ছে...
+      </div>
+    </header>
+
+    <!-- লগইন অংশ -->
+    <main id="login-section">
+      <section class="login-card">
+
+        <h2>অ্যাপে প্রবেশ করুন</h2>
+        <p>আপনার নির্ধারিত PIN দিয়ে প্রবেশ করুন।</p>
+
+        <form id="login-form">
+
+          <label for="user-pin">আপনার PIN</label>
+
+          <input
+            type="password"
+            id="user-pin"
+            name="pin"
+            inputmode="numeric"
+            autocomplete="current-password"
+            placeholder="PIN লিখুন"
+            required
+          >
+
+          <button type="submit" id="login-button">
+            প্রবেশ করুন
+          </button>
+
+        </form>
+
+        <p id="login-message" role="alert"></p>
+
+      </section>
+    </main>
+
+    <!-- লগইনের পর অ্যাপের মূল অংশ -->
+    <main id="dashboard-section" hidden>
+
+      <nav id="main-navigation" aria-label="প্রধান মেনু">
+        <button type="button" data-page="dashboard">ড্যাশবোর্ড</button>
+        <button type="button" data-page="month">মাসিক হিসাব</button>
+        <button type="button" data-page="annual">বার্ষিক হিসাব</button>
+        <button type="button" data-page="compare">বছর তুলনা</button>
+        <button type="button" data-page="range">সময়সীমা</button>
+        <button type="button" data-page="budget">বাজেট</button>
+        <button type="button" data-page="savings">সঞ্চয় ও বিনিয়োগ</button>
+        <button type="button" data-page="debts">ঋণ</button>
+        <button type="button" data-page="transactions">লেনদেন</button>
+      </nav>
+
+      <section id="page-content" aria-live="polite">
+        <h2>ড্যাশবোর্ড</h2>
+        <p>তথ্য লোড হওয়ার অপেক্ষায়...</p>
+      </section>
+
+      <footer id="app-footer">
+        <p id="last-sync">সর্বশেষ আপডেট: অপেক্ষমাণ</p>
+
+        <button type="button" id="refresh-button">
+          তথ্য রিফ্রেশ করুন
+        </button>
+
+        <button type="button" id="logout-button">
+          লগআউট
+        </button>
+      </footer>
+
+    </main>
+
+  </div>
+
+  <script src="app.js" defer></script>
+
+</body>
+</html>
