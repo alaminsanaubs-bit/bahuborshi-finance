@@ -1,890 +1,203 @@
-"use strict";
+/* বহুবর্ষী ফাইন্যান্স — ফ্রন্টএন্ড (শুধু দেখার অ্যাপ)
+   কোনো গোপন তথ্য এখানে নেই। PIN সার্ভারে যাচাই হয়। */
+'use strict';
+const $ = s => document.querySelector(s);
+const nf = new Intl.NumberFormat('bn-BD-u-nu-latn');
+const fmt = n => nf.format(Math.round(Math.abs(n)));
+const tk = n => (n < 0 ? '−' : '') + '৳ ' + fmt(n);
+const sum = (a, k) => a.reduce((s, x) => s + (x[k] || 0), 0);
+const SH = ['জানু', 'ফেব', 'মার্চ', 'এপ্রি', 'মে', 'জুন', 'জুল', 'আগ', 'সেপ', 'অক্টো', 'নভে', 'ডিসে'];
+const PAGES = [['home', 'হোম', 'home'], ['dash', 'ড্যাশবোর্ড', 'dash'], ['tx', 'লেনদেন', 'tx'], ['bud', 'বাজেট', 'bud'],
+  ['sav', 'সঞ্চয় ও বিনিয়োগ', 'sav'], ['debt', 'ঋণ', 'debt'], ['cmp', 'বছর তুলনা', 'cmp'], ['set', 'সেটিংস', 'set']];
+const BOT = ['home', 'dash', 'tx', 'bud', 'more'];
+const TK = 'mf_token', TE = 'mf_exp';
+const S = { role: '', page: 'home', year: 0, month: 0, mn: '', meta: null, ver: '', synced: null };
+const MEMO = new Map();
+let expTimer = null, navSeq = 0;
 
-/* ==========================================
-   বহুবর্ষী ফাইন্যান্স — Premium App
-   Backend: Existing Read-only Apps Script
-   ========================================== */
+const IC={home:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',dash:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',tx:'<path d="M4 7h14l-3-3M20 17H6l3 3"/>',bud:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',sav:'<path d="M12 3v18M7 8c0-2 2-3 5-3s5 1 5 3-2 3-5 3-5 1-5 3 2 3 5 3 5-1 5-3"/>',debt:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/>',cmp:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'};
+const ic=k=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+IC[k]+'</svg>';
+function bars(labels,series,h=170){
+ const W=360,pl=4,pb=22,pt=6,n=labels.length,gw=(W-pl*2)/n,bw=Math.max(3,(gw-6)/series.length);
+ const mx=Math.max(1,...series.flatMap(s=>s.v));
+ let o=`<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="চার্ট">`;
+ for(let g=0;g<=3;g++){const y=pt+(h-pb-pt)*g/3;o+=`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="#1f5f44" stroke-width=".6"/>`}
+ labels.forEach((l,i)=>{
+  series.forEach((s,j)=>{const v=s.v[i]||0,bh=(h-pb-pt)*v/mx,x=pl+i*gw+3+j*bw;o+=`<rect x="${x}" y="${h-pb-bh}" width="${bw-1.5}" height="${bh}" rx="2" fill="${s.c}"/>`});
+  o+=`<text x="${pl+i*gw+gw/2}" y="${h-7}" text-anchor="middle" font-size="${n>8?8:9.5}" fill="#9fbcad">${l}</text>`});
+ return o+'</svg>';
+}
+const leg=a=>'<div class="leg">'+a.map(s=>`<span><i style="background:${s.c}"></i>${s.n}</span>`).join('')+'</div>';
+const card=(l,v,cls='',big='')=>`<div class="c ${big}"><small>${l}</small><b class="${cls}">${v}</b></div>`;
+const noData=()=>'<div class="panel empty">তথ্য পাওয়া যায়নি</div>';
 
-const APP_CONFIG = {
-  API_URL: "https://script.google.com/macros/s/AKfycbwjPr0fiFxjHMye-H-GY_BvGmG4WyusJhUzdMZ8s4gkjxqZGqlBRrvdrCi82O6tfUDe3g/exec"
+/* ---------- সার্ভারের সাথে যোগাযোগ ---------- */
+async function post(payload) {
+  let r;
+  try {
+    // text/plain দিলে ব্রাউজার আগাম অনুমতি-পরীক্ষা (preflight) করে না, Apps Script-এ এটাই কাজ করে
+    r = await fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+  } catch (e) { throw { error: 'OFFLINE', message: 'ইন্টারনেট সংযোগ নেই, অথবা সার্ভারে পৌঁছানো যাচ্ছে না।' }; }
+  let j;
+  try { j = await r.json(); } catch (e) { throw { error: 'BAD_RESPONSE', message: 'সার্ভারের উত্তর বোঝা যায়নি। একটু পরে আবার চেষ্টা করুন।' }; }
+  if (!j.ok) throw j;
+  return j;
+}
+async function call(action, params) {
+  try {
+    const j = await post({ action: action, params: params || {}, token: sessionStorage.getItem(TK) || undefined });
+    if (j.dataVersion) S.ver = j.dataVersion;
+    if (j.role) S.role = j.role;
+    return j.data;
+  } catch (e) {
+    if (e.error === 'AUTH_REQUIRED') logout('সেশনের মেয়াদ শেষ হয়েছে। আবার PIN দিন।');
+    throw e;
+  }
+}
+async function getData(action, params, force) {
+  const key = action + JSON.stringify(params || {});
+  if (!force && MEMO.has(key)) return MEMO.get(key);
+  const d = await call(action, params);
+  MEMO.set(key, d);
+  return d;
+}
+const errText = e => {
+  if (e && e.error === 'LOCKED') return 'অনেকবার ভুল PIN দেওয়া হয়েছে। ' + Math.ceil((e.retryAfter || 60) / 60) + ' মিনিট পরে আবার চেষ্টা করুন।';
+  if (e && e.error === 'BAD_PIN') return 'PIN সঠিক নয়।' + (e.attemptsLeft !== undefined ? ' আর ' + fmt(e.attemptsLeft) + 'বার চেষ্টা করা যাবে।' : '');
+  return (e && e.message) || 'কিছু একটা সমস্যা হয়েছে।';
 };
 
-const REFRESH_INTERVAL = 5 * 60 * 1000;
+/* ---------- প্রবেশ ও বের হওয়া ---------- */
+async function login() {
+  const pin = $('#pin').value, lh = $('#lh'), btn = $('#go');
+  lh.style.color = 'var(--mute)';
+  if (!/^\d{4,12}$/.test(pin)) { lh.style.color = 'var(--bad)'; lh.textContent = 'PIN কমপক্ষে ৪টি সংখ্যার হতে হবে।'; return; }
+  btn.disabled = true; lh.textContent = 'যাচাই হচ্ছে…';
+  try {
+    const j = await post({ action: 'login', pin: pin });
+    sessionStorage.setItem(TK, j.token); sessionStorage.setItem(TE, String(j.expiresAt));
+    S.role = j.role; $('#pin').value = '';
+    await start();
+  } catch (e) { lh.style.color = 'var(--bad)'; lh.textContent = errText(e); }
+  btn.disabled = false;
+}
+function logout(msg) {
+  const t = sessionStorage.getItem(TK);
+  if (t) post({ action: 'logout', token: t }).catch(() => {});
+  sessionStorage.removeItem(TK); sessionStorage.removeItem(TE);
+  MEMO.clear(); S.meta = null; S.role = ''; clearTimeout(expTimer);
+  $('#app').hidden = true; $('#login').hidden = false; $('#pin').value = '';
+  $('#lh').style.color = msg ? 'var(--bad)' : 'var(--mute)';
+  $('#lh').textContent = msg || 'আপনার PIN দিয়ে প্রবেশ করুন।';
+}
+async function start() {
+  S.meta = await call('meta');
+  const act = S.meta.activeYears;
+  S.year = act.length ? act[act.length - 1] : S.meta.years[0];
+  S.month = 0; S.mn = ''; S.page = 'home';
+  $('#login').hidden = true; $('#app').hidden = false;
+  const left = Number(sessionStorage.getItem(TE)) - Date.now();
+  clearTimeout(expTimer); expTimer = setTimeout(() => logout('সেশনের মেয়াদ শেষ হয়েছে। আবার PIN দিন।'), Math.max(1000, left));
+  await go('home');
+}
 
-const APP_STATE = {
-  token: sessionStorage.getItem("bmf_token") || "",
-  role: sessionStorage.getItem("bmf_role") || "",
-  currentPage: "dashboard",
-  year: 2026,
-  selectedMonth: 1,
-  meta: null,
-  loading: false,
-  requestId: 0,
-  transactionRows: []
+/* ---------- ফিল্টার ও মেনু ---------- */
+const FL = {
+  year: ['বছর', () => S.meta.years.map(y => [y, y])],
+  month: ['মাস', () => [[0, 'সব মাস'], ...S.meta.monthNames.map((m, i) => [i + 1, m])]],
+  mn: ['খাত', () => [['', 'সব খাত'], ...S.meta.mains.map(m => [m, m])]]
 };
+const filters = ks => '<div class="filters">' + ks.map(k => `<label class="fl"><small>${FL[k][0]}</small><select data-k="${k}">${FL[k][1]().map(o => `<option value="${o[0]}" ${String(o[0]) === String(S[k]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>`).join('') + '</div>';
+function nav() {
+  $('#side').innerHTML = '<div class="brand"><img src="icon-192.png" alt="">বহুবর্ষী<br>ফাইন্যান্স</div>' + PAGES.map(p => `<button data-p="${p[0]}" class="${S.page === p[0] ? 'on' : ''}">${ic(p[2])}${p[1]}</button>`).join('');
+  $('#bottom').innerHTML = BOT.map(k => { const p = PAGES.find(x => x[0] === k) || ['more', 'আরও', 'more']; return `<button data-p="${k}" class="${(S.page === k || (k === 'more' && !BOT.includes(S.page))) ? 'on' : ''}">${ic(p[2])}${p[1]}</button>`; }).join('');
+  $('#more').innerHTML = PAGES.filter(p => !BOT.slice(0, 4).includes(p[0])).map(p => `<button class="nv" data-p="${p[0]}">${ic(p[2])}${p[1]}</button>`).join('');
+}
+const soon = n => `<div class="panel empty">“${n}” বিভাগ পরের ধাপে যোগ হবে।</div>`;
 
-const $ = id => document.getElementById(id);
-
-const PAGE_TITLES = {
-  dashboard: "ড্যাশবোর্ড",
-  month: "মাসিক হিসাব",
-  annual: "বার্ষিক সারাংশ",
-  compare: "বছর তুলনা",
-  range: "সময়সীমার হিসাব",
-  alltime: "সর্বমোট হিসাব",
-  budget: "বাজেট",
-  savings: "সঞ্চয় ও বিনিয়োগ",
-  debts: "ঋণ ব্যবস্থাপনা",
-  transactions: "লেনদেন"
-};
-
-const PAGE_ACTIONS = { ...PAGE_TITLES };
-Object.keys(PAGE_ACTIONS).forEach(k => PAGE_ACTIONS[k] = k);
-
-function money(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return "—";
-  return "৳ " + n.toLocaleString("bn-BD", {
-    maximumFractionDigits: 2
-  });
+/* ---------- হোম ---------- */
+async function pHome() {
+  const a = await getData('alltime');
+  const hero = `<div class="hero"><img src="profile.jpg" alt=""><div><h1>বহুবর্ষী ফাইন্যান্স</h1><p>পারিবারিক আর্থিক হিসাব ২০২৬–২০৩৫</p></div></div>`;
+  if (!a.available) return hero + noData();
+  const last = a.years[a.years.length - 1].year, d = await getData('dashboard', { year: last });
+  const t = a.totals, w = a.wealth;
+  return hero + `<h3>${a.years[0].year} থেকে আজ পর্যন্ত প্রকৃত হিসাব</h3><p class="note">শুধু এন্ট্রি করা তথ্য (${fmt(a.entries)}টি)। আজের পরের এন্ট্রি, বাজেট ও অনুমান ধরা হয়নি।${a.excludedFutureEntries ? ' ভবিষ্যতের ' + fmt(a.excludedFutureEntries) + 'টি এন্ট্রি বাদ আছে।' : ''}</p>
+  <div class="grid">${card('নিট সম্পদ (সম্পদ + নগদ − ঋণ)', tk(w.netWorth), w.netWorth < 0 ? 'neg' : '', 'big')}
+  ${card('মোট আয়', tk(t.income))}${card('মোট বণ্টন', tk(t.dist))}${card('সঞ্চয়ে জমা', tk(t.savingsDist))}${card('ঋণ পরিশোধ', tk(t.debtPaid))}
+  ${card('জীবনযাত্রা খরচ', tk(t.livingExpenses))}${card('মোট সম্পদ', tk(w.assets))}${card('ঋণ বাকি', tk(w.debt), 'neg')}</div>
+  <p class="note" style="margin-top:8px">সম্পদ = শুরুর ব্যালেন্স + আজ পর্যন্ত এন্ট্রি। বিনিয়োগের বাজারমূল্য ধরা হয়নি।</p>
+  <h3>মাসভিত্তিক আয় ও বণ্টন, ${last}</h3><div class="panel">${leg([{ n: 'আয়', c: '#e5b94e' }, { n: 'বণ্টন', c: '#4fcf8d' }])}${bars(SH, [{ v: d.months.map(m => m.income), c: '#e5b94e' }, { v: d.months.map(m => m.dist), c: '#4fcf8d' }])}</div>`;
 }
 
-function number(v) {
-  return Number(v || 0).toLocaleString("bn-BD");
+/* ---------- ড্যাশবোর্ড ---------- */
+async function pDash() {
+  const y = S.year, f = filters(['year', 'month', 'mn']);
+  const [d, an] = await Promise.all([getData('dashboard', { year: y }), getData('annual', { year: y })]);
+  if (!d.totals.income && !d.totals.dist) return f + noData();
+  const ms = S.month ? [d.months[S.month - 1]] : d.months;
+  if (S.month && !ms[0].income && !ms[0].dist) return f + noData();
+  const inc = sum(ms, 'income'), dist = sum(ms, 'dist'), sav = sum(ms, 'savings'), reg = sum(ms, 'regular');
+  const lab = S.month ? S.meta.monthNames[S.month - 1] + ' ' + y : 'সম্পূর্ণ ' + y;
+  const pct = new Intl.NumberFormat('bn-BD-u-nu-latn', { style: 'percent', maximumFractionDigits: 1 });
+  let h = f + `<p class="note">${lab}</p><div class="grid">${card('মোট আয়', tk(inc), '', 'big')}${card('মোট বণ্টন', tk(dist))}${card('আয় − বণ্টন', tk(inc - dist))}${card('সঞ্চয়ে জমা', tk(sav))}${card('সঞ্চয়ের হার', inc ? pct.format(sav / inc) : '—')}${card('নিয়মিত আয়', tk(reg))}${card('বাড়তি আয়', tk(inc - reg))}</div>`;
+  if (!S.month) h += `<h3>বছর শেষে (${y})</h3><div class="grid">${card('মোট সম্পদ', tk(d.wealth.assets))}${card('ঋণ বাকি', tk(d.wealth.debt), 'neg')}${card('নিট সম্পদ', tk(d.wealth.netWorth), d.wealth.netWorth < 0 ? 'neg' : '')}${card('নগদ', tk(d.wealth.cashEndOfYear))}</div>`;
+  const one = S.mn ? bars(SH, [{ v: an.mainsActual.find(x => x.name === S.mn).byMonth, c: '#e5b94e' }]) : bars(SH, [{ v: d.months.map(m => m.savings), c: '#e5b94e' }]);
+  h += `<div class="two"><div><h3>আয় বনাম বণ্টন</h3><div class="panel">${leg([{ n: 'আয়', c: '#e5b94e' }, { n: 'বণ্টন', c: '#4fcf8d' }])}${bars(SH, [{ v: d.months.map(m => m.income), c: '#e5b94e' }, { v: d.months.map(m => m.dist), c: '#4fcf8d' }])}</div></div><div><h3>${S.mn ? 'মাসভিত্তিক: ' + S.mn : 'মাসভিত্তিক সঞ্চয়'}</h3><div class="panel">${one}</div></div></div>`;
+  const pick = (arr, n) => { const r = arr.find(x => x.name === n); return !r ? 0 : S.month ? r.byMonth[S.month - 1] : r.total; };
+  h += `<h3>কোন খাতে কত বণ্টন (${lab})</h3><div class="panel">` + an.mainsActual.filter(m => !S.mn || m.name === S.mn).map(m => {
+    const a = pick(an.mainsActual, m.name); if (!a) return '';
+    const its = an.items.filter(i => i.main === m.name && (S.month ? i.byMonth[S.month - 1] : i.total)).map(i => `<div class="kv"><span>${i.name}</span><b>${tk(S.month ? i.byMonth[S.month - 1] : i.total)}</b></div>`).join('');
+    return `<details style="border-top:1px solid var(--line);padding:10px 0"><summary class="rl" style="cursor:pointer;list-style:none"><span>${m.name}</span><span>${tk(a)} <small style="color:var(--mute)">${dist ? Math.round(a / dist * 100) : 0}%</small></span></summary><div class="bar" style="margin:8px 0"><i style="width:${dist ? a / dist * 100 : 0}%"></i></div>${its}</details>`;
+  }).join('') + '</div>';
+  h += `<h3>মাস অনুযায়ী ছক, ${y}</h3><div class="tw"><table><thead><tr><th>মাস</th><th style="text-align:right">আয়</th>${an.mainsActual.map(m => `<th style="text-align:right">${m.name}</th>`).join('')}</tr></thead><tbody>` +
+    d.months.map((m, i) => (m.income || m.dist) ? `<tr><td>${m.name}</td><td class="n">${fmt(m.income)}</td>${an.mainsActual.map(x => `<td class="n">${fmt(x.byMonth[i])}</td>`).join('')}</tr>` : '').join('') +
+    `<tr><td><b>মোট</b></td><td class="n">${fmt(d.totals.income)}</td>${an.mainsActual.map(x => `<td class="n">${fmt(x.total)}</td>`).join('')}</tr></tbody></table></div>`;
+  return h;
 }
 
-function pct(v) {
-  return (Number(v || 0) * 100).toLocaleString("bn-BD", {
-    maximumFractionDigits: 1
-  }) + "%";
+/* ---------- পেজ বদল ও প্রদর্শন ---------- */
+const VIEWS = { home: pHome, dash: pDash };
+async function go(page) {
+  S.page = page; const my = ++navSeq, p = PAGES.find(x => x[0] === page);
+  $('#ttl').textContent = p[1]; nav(); $('#more').hidden = true;
+  $('#view').innerHTML = '<div class="panel empty">লোড হচ্ছে…</div>';
+  let html;
+  try { html = VIEWS[page] ? await VIEWS[page]() : soon(p[1]); }
+  catch (e) { if (my !== navSeq) return; html = `<div class="warn">${errText(e)}</div><button class="btn" id="retry">আবার চেষ্টা করুন</button>`; }
+  if (my !== navSeq) return;
+  $('#view').innerHTML = html;
+  const rt = $('#retry'); if (rt) rt.onclick = () => go(S.page);
+  S.synced = new Date(); syncLabel(); window.scrollTo(0, 0);
 }
-
-function safe(v) {
-  return String(v ?? "").replace(/[&<>"']/g, c => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;",
-    '"': "&quot;", "'": "&#39;"
-  })[c]);
+function syncLabel() {
+  const off = !navigator.onLine, s = $('#sync');
+  s.className = 'chip ' + (off ? 'off' : 'ok');
+  s.textContent = off ? 'অফলাইন' : 'আপডেট: ' + (S.synced ? new Intl.DateTimeFormat('bn-BD-u-nu-latn', { hour: 'numeric', minute: '2-digit' }).format(S.synced) : '—');
+  $('#banner').innerHTML = off ? '<div class="warn">ইন্টারনেট নেই। নতুন তথ্য আনা যাচ্ছে না।</div>' : '';
 }
-
-function showError(message) {
-  const el = $("login-message");
-  if (!el) return;
-  el.textContent = message;
-  el.hidden = false;
-}
-
-function hideError() {
-  const el = $("login-message");
-  if (!el) return;
-  el.textContent = "";
-  el.hidden = true;
-}
-
-function setConnection(ok, message) {
-  const el = $("connection-status");
-  if (!el) return;
-  el.textContent = message || (ok ? "সার্ভার সংযুক্ত" : "সংযোগ নেই");
-  el.classList.toggle("online", ok);
-  el.classList.toggle("offline", !ok);
-}
-
-function setLastSync() {
-  const el = $("last-sync");
-  if (el) {
-    el.textContent = "সর্বশেষ আপডেট: " +
-      new Date().toLocaleString("bn-BD");
-  }
-}
-
-/* ==========================================
-   API
-   ========================================== */
-
-async function apiRequest(action, params = {}) {
-  const body = { action, params };
-
-  if (action === "login") {
-    body.pin = params.pin;
-  } else if (APP_STATE.token) {
-    body.token = APP_STATE.token;
-  }
-
-  const response = await fetch(APP_CONFIG.API_URL, {
-    method: "POST",
-    redirect: "follow",
-    headers: {
-      "Content-Type": "text/plain;charset=utf-8"
-    },
-    body: JSON.stringify(body)
-  });
-
-  if (!response.ok) {
-    throw new Error("সার্ভারের সঙ্গে সংযোগ করা যাচ্ছে না।");
-  }
-
-  const result = await response.json();
-
-  if (result.ok !== true) {
-    throw new Error(result.message || "অনুরোধ সম্পন্ন হয়নি।");
-  }
-
-  return result;
-}
-
-/* ==========================================
-   LOGIN / LOGOUT
-   ========================================== */
-
-async function login(pin) {
-  if (!pin.trim()) {
-    showError("আপনার PIN লিখুন।");
-    return;
-  }
-
-  const button = $("login-button");
-  button.disabled = true;
-  button.textContent = "অপেক্ষা করুন...";
-  hideError();
-
-  try {
-    const result = await apiRequest("login", { pin: pin.trim() });
-
-    const data = result.data || result;
-    if (!data.token) throw new Error("লগইন টোকেন পাওয়া যায়নি।");
-
-    APP_STATE.token = data.token;
-    APP_STATE.role = data.role || result.role || "family";
-
-    sessionStorage.setItem("bmf_token", APP_STATE.token);
-    sessionStorage.setItem("bmf_role", APP_STATE.role);
-
-    showDashboard();
-    await loadMeta();
-    await loadPage("dashboard");
-
-  } catch (e) {
-    showError(e.message);
-  } finally {
-    button.disabled = false;
-    button.textContent = "প্রবেশ করুন";
-  }
-}
-
-async function logout() {
-  try {
-    if (APP_STATE.token) await apiRequest("logout");
-  } catch (e) {
-    console.warn(e);
-  }
-
-  APP_STATE.token = "";
-  APP_STATE.role = "";
-  APP_STATE.requestId++;
-  APP_STATE.transactionRows = [];
-  sessionStorage.removeItem("bmf_token");
-  sessionStorage.removeItem("bmf_role");
-
-  $("dashboard-section").hidden = true;
-  $("login-section").hidden = false;
-  $("user-pin").value = "";
-}
-
-function showDashboard() {
-  $("login-section").hidden = true;
-  $("dashboard-section").hidden = false;
-}
-
-/* ==========================================
-   YEAR / META
-   ========================================== */
-
-async function loadMeta() {
-  const result = await apiRequest("meta");
-  const data = result.data || {};
-  APP_STATE.meta = data;
-
-  // API থেকে আসা বছরগুলো Number-এ রূপান্তর করা হচ্ছে,
-  // যাতে "2027" এবং 2027-এর মধ্যে তুলনার সমস্যা না হয়।
-  const years = Array.isArray(data.years)
-    ? data.years.map(Number).filter(Number.isFinite)
-    : [];
-
-  const select = $("year-selector");
-
-  if (select && years.length) {
-    select.innerHTML = years.map(y =>
-      `<option value="${y}">${number(y)}</option>`
-    ).join("");
-
-    const current = Number(select.value);
-    APP_STATE.year = years.includes(current)
-      ? current
-      : (years.includes(APP_STATE.year) ? APP_STATE.year : years[0]);
-
-    select.value = String(APP_STATE.year);
-  }
-}
-
-/* ==========================================
-   NAVIGATION
-   ========================================== */
-
-function setActiveNavigation(page) {
-  document.querySelectorAll("[data-page]").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.page === page);
-  });
-}
-
-function navigate(page) {
-  if (!PAGE_ACTIONS[page]) return;
-  loadPage(page);
-}
-
-/* ==========================================
-   COMMON UI
-   ========================================== */
-
-function pageHeading(page) {
-  return `
-    <div class="page-heading">
-      <h2>${safe(PAGE_TITLES[page] || "হিসাব")}</h2>
-      <p>${number(APP_STATE.year)} সালের আর্থিক তথ্য</p>
-    </div>
-  `;
-}
-
-function statCard(label, value, note = "", icon = "◈") {
-  return `
-    <article class="stat-card">
-      <span class="data-label">${icon} ${safe(label)}</span>
-      <strong>${safe(value)}</strong>
-      <small>${safe(note)}</small>
-    </article>
-  `;
-}
-
-function section(title, content) {
-  return `
-    <section class="data-card">
-      <h3>${safe(title)}</h3>
-      ${content}
-    </section>
-  `;
-}
-
-function table(headers, rows) {
-  if (!rows || !rows.length) {
-    return `<p>এই অংশে কোনো তথ্য পাওয়া যায়নি।</p>`;
-  }
-
-  return `
-    <div class="table-wrapper">
-      <table>
-        <thead>
-          <tr>${headers.map(h => `<th>${safe(h)}</th>`).join("")}</tr>
-        </thead>
-        <tbody>
-          ${rows.map(row => `
-            <tr>${row.map(v => `<td>${safe(v)}</td>`).join("")}</tr>
-          `).join("")}
-        </tbody>
-      </table>
-    </div>
-  `;
-}
-
-function bar(label, value, max, colorClass = "") {
-  const width = max > 0
-    ? Math.max(0, Math.min(100, value / max * 100))
-    : 0;
-
-  return `
-    <div class="chart-row">
-      <div class="chart-label">
-        <span>${safe(label)}</span>
-        <strong>${money(value)}</strong>
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill ${colorClass}"
-             style="width:${width}%"></div>
-      </div>
-    </div>
-  `;
-}
-
-/* ==========================================
-   DASHBOARD RENDERER
-   ========================================== */
-
-function renderDashboard(d) {
-  if (!d || !d.totals) {
-    return `<p>ড্যাশবোর্ডের তথ্য পাওয়া যায়নি।</p>`;
-  }
-
-  const t = d.totals;
-  const w = d.wealth || {};
-  const b = d.budget || {};
-  const h = d.health || {};
-
-  const total = Math.max(
-    t.income || 0,
-    t.dist || 0,
-    1
-  );
-
-  const healthMonths = h.emergencyMonths;
-  let healthText = "তথ্য অপর্যাপ্ত";
-  let healthClass = "health-unknown";
-
-  if (healthMonths !== null && healthMonths !== undefined) {
-    if (healthMonths >= 6) {
-      healthText = "আর্থিক অবস্থা ভালো";
-      healthClass = "health-green";
-    } else if (healthMonths >= 3) {
-      healthText = "আর্থিক সতর্কতা";
-      healthClass = "health-yellow";
-    } else {
-      healthText = "আর্থিক ঝুঁকি";
-      healthClass = "health-red";
-    }
-  }
-
-  const months = d.months || [];
-  const maxMonth = Math.max(
-    1,
-    ...months.map(m => Math.max(m.income || 0, m.dist || 0))
-  );
-
-  const monthChart = months.map(m =>
-    bar(m.name, m.income, maxMonth)
-  ).join("");
-
-  const budgetRows = (b.mains || []).map(x => [
-    x.name,
-    money(x.budget),
-    money(x.actual),
-    pct(x.usage)
-  ]);
-
-  const budgetUsage = b.total > 0
-    ? b.actual / b.total
-    : 0;
-
-  return `
-    <section class="hero-card">
-      <div class="hero-label">বছরের উদ্বৃত্ত • ${number(d.year)}</div>
-      <strong class="hero-amount">${money(t.balance)}</strong>
-      <p class="hero-description">
-        আয় থেকে ব্যয়/বণ্টন বাদ দিয়ে অবশিষ্ট
-      </p>
-
-      <div class="progress-track">
-        <div class="progress-fill"
-             style="width:${Math.min(100, t.income ? t.dist / t.income * 100 : 0)}%">
-        </div>
-      </div>
-
-      <div class="progress-legend">
-        <span>ব্যয়/বণ্টন ${pct(t.income ? t.dist / t.income : 0)}</span>
-        <span>সঞ্চয় ${pct(t.savingsRate)}</span>
-        <span>ঋণ পরিশোধ ${money(t.debtPaid)}</span>
-      </div>
-
-      <div class="health-status ${healthClass}">
-        ● ${healthText}
-      </div>
-    </section>
-
-    <div class="stats-grid">
-      ${statCard("মোট আয়", money(t.income), "নির্বাচিত বছরের মোট আয়", "↑")}
-      ${statCard("মোট ব্যয়/বণ্টন", money(t.dist), "ক্যাটাগরি অনুযায়ী বণ্টন", "↓")}
-      ${statCard("মোট সঞ্চয়", money(t.savingsDist), "এই বছরে জমা", "◈")}
-      ${statCard("ঋণ পরিশোধ", money(t.debtPaid), "এই বছরে পরিশোধ", "⌁")}
-      ${statCard("মোট সম্পদ", money(w.assets), "সঞ্চয় ও বিনিয়োগ", "◆")}
-      ${statCard("বিনিয়োগ", money(w.investments), "বিনিয়োগের মূল্য", "◉")}
-      ${statCard("ঋণ বাকি", money(w.debt), "বর্তমান দায়", "−")}
-      ${statCard("নিট সম্পদ", money(w.netWorth), "সম্পদ + নগদ − ঋণ", "✦")}
-    </div>
-
-    ${section("আয় ও ব্যয়ের তুলনা", `
-      ${bar("মোট আয়", t.income, total)}
-      ${bar("মোট ব্যয়/বণ্টন", t.dist, total)}
-      ${bar("সঞ্চয়", t.savingsDist, total)}
-      ${bar("ঋণ পরিশোধ", t.debtPaid, total)}
-    `)}
-
-    ${section("১২ মাসের আয় বিশ্লেষণ", monthChart)}
-
-    ${section("বাজেট বনাম প্রকৃত ব্যয়", `
-      <p>বাজেট: ${money(b.total)}</p>
-      <p>প্রকৃত ব্যয়: ${money(b.actual)}</p>
-      <p>অবশিষ্ট বাজেট: ${money(b.remaining)}</p>
-      <div class="progress-track">
-        <div class="progress-fill"
-             style="width:${Math.min(100, budgetUsage * 100)}%">
-        </div>
-      </div>
-      ${table(
-        ["বিভাগ", "বাজেট", "প্রকৃত ব্যয়", "ব্যবহার"],
-        budgetRows
-      )}
-    `)}
-
-    ${section("আর্থিক নিরাপত্তা", `
-      <p>জরুরি তহবিল: <strong>${money(h.emergencyFund)}</strong></p>
-      <p>গড় মাসিক জীবনযাত্রার ব্যয়: <strong>${money(h.avgMonthlyLiving)}</strong></p>
-      <p>জরুরি তহবিল দিয়ে চলবে: <strong>${healthMonths == null ? "তথ্য অপর্যাপ্ত" : number(healthMonths) + " মাস"}</strong></p>
-      <p>বর্তমান নগদ: <strong>${money(h.cashToday)}</strong></p>
-    `)}
-  `;
-}/* ==========================================
-   MONTHLY PAGE
-   ========================================== */
-
-function renderMonth(d) {
-  const rows = (d.mains || []).map(x => [
-    x.name, money(x.budget), money(x.actual),
-    money(x.diff), pct(x.pct)
-  ]);
-
-  const monthNames = APP_STATE.meta?.monthNames || [];
-  const selectedMonth = Number(d.month || APP_STATE.selectedMonth || 1);
-
-  return `
-    <div class="stats-grid">
-      ${statCard("মাসের আয়", money(d.income))}
-      ${statCard("বণ্টন", money(d.dist))}
-      ${statCard("অবশিষ্ট", money(d.remaining))}
-      ${statCard("সঞ্চয়", money(d.savingsDist))}
-    </div>
-    ${section("মাস নির্বাচন", `
-      <select id="month-filter">
-        ${monthNames.map((n,i) =>
-          `<option value="${i+1}" ${i+1 === selectedMonth ? "selected" : ""}>${safe(n)}</option>`
-        ).join("")}
-      </select>
-    `)}
-    ${section("বিভাগ অনুযায়ী হিসাব",
-      table(["বিভাগ","বাজেট","প্রকৃত","পার্থক্য","শতাংশ"], rows)
-    )}
-  `;
-}
-
-/* ==========================================
-   ANNUAL PAGE
-   ========================================== */
-
-function renderAnnual(d) {
-  const rows = (d.months || []).map(m => [
-    m.name, money(m.income), money(m.dist),
-    money(m.balance), money(m.savings)
-  ]);
-
-  return `
-    <div class="stats-grid">
-      ${statCard("মোট আয়", money(d.stats?.total))}
-      ${statCard("মাসিক গড়", money(d.stats?.monthlyAvg))}
-      ${statCard("সর্বোচ্চ মাস", money(d.stats?.maxMonth))}
-      ${statCard("সর্বনিম্ন মাস", money(d.stats?.minMonthNonZero))}
-    </div>
-    ${section("১২ মাসের রিপোর্ট",
-      table(["মাস","আয়","ব্যয়/বণ্টন","উদ্বৃত্ত","সঞ্চয়"], rows)
-    )}
-    ${section("বিভাগ অনুযায়ী বার্ষিক ব্যয়",
-      table(["বিভাগ","মোট ব্যয়"],
-        (d.mainsActual || []).map(x => [x.name, money(x.total)])
-      )
-    )}
-    ${section("আয়ের উৎস",
-      table(["উৎস","মোট আয়"],
-        (d.sources || []).map(x => [x.name, money(x.total)])
-      )
-    )}
-  `;
-}
-
-/* ==========================================
-   COMPARE PAGE
-   ========================================== */
-
-function renderCompare(d) {
-  return section("বছর অনুযায়ী তুলনা",
-    table(
-      ["বছর","আয়","ব্যয়","সঞ্চয়","ঋণ","নিট সম্পদ"],
-      (d.rows || []).map(x => [
-        number(x.year), money(x.income), money(x.dist),
-        money(x.savingsDist), money(x.debt), money(x.netWorth)
-      ])
-    )
-  );
-}
-
-/* ==========================================
-   RANGE / ALLTIME
-   ========================================== */
-
-function renderRange(d) {
-  return `
-    <div class="stats-grid">
-      ${statCard("মোট আয়", money(d.totals?.income))}
-      ${statCard("মোট বণ্টন", money(d.totals?.dist))}
-      ${statCard("সঞ্চয়", money(d.totals?.savingsDist))}
-      ${statCard("ঋণ পরিশোধ", money(d.totals?.debtPaid))}
-      ${statCard("নিট সম্পদের পরিবর্তন", money(d.wealth?.netChange))}
-    </div>
-    ${section("বছর অনুযায়ী রিপোর্ট",
-      table(["বছর","আয়","ব্যয়","সঞ্চয়","নিট সম্পদ"],
-        (d.rows || []).map(x => [
-          number(x.year), money(x.income), money(x.dist),
-          money(x.savingsDist), money(x.netWorth)
-        ])
-      )
-    )}
-  `;
-}
-
-function renderAlltime(d) {
-  if (!d.available) return `<p>${safe(d.message || "তথ্য নেই")}</p>`;
-
-  return `
-    <div class="stats-grid">
-      ${statCard("সর্বমোট আয়", money(d.totals.income))}
-      ${statCard("সর্বমোট ব্যয়", money(d.totals.dist))}
-      ${statCard("সঞ্চয়", money(d.totals.savingsDist))}
-      ${statCard("নিট সম্পদ", money(d.wealth.netWorth))}
-    </div>
-    ${section("সর্বমোট হিসাব",
-      table(["বছর","আয়","ব্যয়","সঞ্চয়","ঋণ পরিশোধ"],
-        (d.years || []).map(x => [
-          number(x.year), money(x.income), money(x.dist),
-          money(x.savingsDist), money(x.debtPaid)
-        ])
-      )
-    )}
-  `;
-}
-
-/* ==========================================
-   BUDGET PAGE
-   ========================================== */
-
-function renderBudget(d) {
-  return `
-    <div class="stats-grid">
-      ${statCard("বাজেটের ভিত্তি", d.basis || "—")}
-      ${statCard("হিসাবের আয়", money(d.baseIncome))}
-    </div>
-    ${section("বিভাগভিত্তিক বাজেট",
-      table(["বিভাগ","বরাদ্দ","প্রকৃত ব্যয়","অবশিষ্ট","ব্যবহার"],
-        (d.mains || []).map(x => [
-          x.name, money(x.budget), money(x.actual),
-          money(x.remaining), pct(x.usage)
-        ])
-      )
-    )}
-    ${section("খাতভিত্তিক বাজেট",
-      table(["খাত","বিভাগ","শতাংশ","বাজেট"],
-        (d.items || []).map(x => [
-          x.name, x.main, pct(x.pct), money(x.budget)
-        ])
-      )
-    )}
-  `;
-}
-
-/* ==========================================
-   SAVINGS PAGE
-   ========================================== */
-
-function renderSavings(d) {
-  return `
-    <div class="stats-grid">
-      ${statCard("বছরের শুরু", money(d.totals?.yearStart))}
-      ${statCard("জমা", money(d.totals?.deposits))}
-      ${statCard("লভ্যাংশ", money(d.totals?.dividends))}
-      ${statCard("বর্তমান মূল্য", money(d.totals?.value))}
-    </div>
-    ${section("সঞ্চয় ও বিনিয়োগের হিসাব",
-      table(["অ্যাকাউন্ট","ধরন","শুরুর টাকা","জমা","উত্তোলন","বর্তমান মূল্য"],
-        (d.accounts || []).map(x => [
-          x.name, x.type, money(x.yearStart), money(x.deposits),
-          money(x.withdrawals), money(x.value)
-        ])
-      )
-    )}
-  `;
-}
-
-/* ==========================================
-   DEBT PAGE
-   ========================================== */
-
-function renderDebts(d) {
-  return `
-    <div class="stats-grid">
-      ${statCard("শুরুর ঋণ", money(d.totals?.yearStart))}
-      ${statCard("নতুন ঋণ", money(d.totals?.newDebt))}
-      ${statCard("পরিশোধ", money(d.totals?.paid))}
-      ${statCard("বাকি ঋণ", money(d.totals?.closing))}
-    </div>
-    ${section("ঋণদাতা অনুযায়ী হিসাব",
-      table(["ঋণদাতা","শুরুর ঋণ","নতুন ঋণ","পরিশোধ","বাকি"],
-        (d.creditors || []).map(x => [
-          x.name, money(x.yearStart), money(x.newDebt),
-          money(x.paid), money(x.closing)
-        ])
-      )
-    )}
-  `;
-}
-
-/* ==========================================
-   TRANSACTIONS PAGE
-   ========================================== */
-
-function renderTransactions(d) {
-  const rows = Array.isArray(d.rows) ? d.rows : [];
-
-  return `
-    ${section("লেনদেন অনুসন্ধান", `
-      <p>মোট পাওয়া লেনদেন: ${number(d.total ?? rows.length)}</p>
-      <input id="transaction-search" type="search"
-        placeholder="তারিখ, ধরন, উৎস, খাত বা বিবরণ লিখুন">
-    `)}
-    <div id="transaction-results">
-      ${section("লেনদেনের তালিকা",
-        table(["তারিখ","ধরন","উৎস","খাত","টাকা","বিবরণ"],
-          rows.map(x => [
-            x.date, x.type, x.source, x.item,
-            money(x.amount), x.note
-          ])
-        )
-      )}
-    </div>
-  `;
-}
-
-/* ==========================================
-   PAGE LOADER
-   ========================================== */
-
-async function loadPage(page) {
-  if (!APP_STATE.token) {
-    $("login-section").hidden = false;
-    $("dashboard-section").hidden = true;
-    return;
-  }
-
-  APP_STATE.currentPage = page;
-  const requestId = ++APP_STATE.requestId;
-  setActiveNavigation(page);
-
-  const content = $("page-content");
-  content.innerHTML = pageHeading(page) +
-    `<div class="loading">তথ্য লোড হচ্ছে...</div>`;
-
-  try {
-    const params = {};
-
-    if (["dashboard", "month", "annual", "budget", "savings", "debts"].includes(page)) {
-      params.year = APP_STATE.year;
-    }
-
-    if (page === "month") params.month = APP_STATE.selectedMonth;
-    if (page === "transactions") {
-      params.limit = 50;
-      params.sort = "desc";
-    }
-
-    if (page === "range") {
-      params.from = APP_STATE.year;
-      params.to = APP_STATE.year;
-    }
-
-    const result = await apiRequest(page, params);
-
-    // পুরোনো কোনো request পরে শেষ হলে নতুন পৃষ্ঠার UI যেন বদলে না দেয়।
-    if (requestId !== APP_STATE.requestId || page !== APP_STATE.currentPage) return;
-
-    const d = result.data || {};
-    if (page === "transactions") {
-      APP_STATE.transactionRows = Array.isArray(d.rows) ? d.rows : [];
-    }
-
-    const renderers = {
-      dashboard: renderDashboard,
-      month: renderMonth,
-      annual: renderAnnual,
-      compare: renderCompare,
-      range: renderRange,
-      alltime: renderAlltime,
-      budget: renderBudget,
-      savings: renderSavings,
-      debts: renderDebts,
-      transactions: renderTransactions
-    };
-
-    content.innerHTML = pageHeading(page) +
-      (renderers[page] ? renderers[page](d) :
-        `<p>এই পৃষ্ঠার তথ্য পাওয়া যায়নি।</p>`);
-
-    setConnection(true);
-    setLastSync();
-
-  } catch (e) {
-    if (requestId !== APP_STATE.requestId) return;
-
-    content.innerHTML = pageHeading(page) +
-      `<div class="message error">${safe(e.message)}</div>`;
-
-    if (/AUTH_REQUIRED|session|token/i.test(e.message)) {
-      await logout();
-      showError("সেশন শেষ হয়েছে। আবার PIN দিয়ে প্রবেশ করুন।");
-    }
-  }
-}/* ==========================================
-   EVENTS
-   ========================================== */
-
-$("login-form").addEventListener("submit", e => {
-  e.preventDefault();
-  login($("user-pin").value);
+async function refresh() { MEMO.clear(); await go(S.page); }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-p]'); if (!b) return;
+  if (b.dataset.p === 'more') { $('#more').hidden = !$('#more').hidden; return; }
+  go(b.dataset.p);
 });
-
-/* Family / Owner selector:
-   Backend PIN থেকেই প্রকৃত role নির্ধারণ করে।
-   এই নির্বাচন শুধু দৃশ্যমান পছন্দ। */
-
-let selectedRole = "family";
-
-document.querySelectorAll(".role-option").forEach(btn => {
-  btn.addEventListener("click", () => {
-    selectedRole = btn.dataset.role;
-    document.querySelectorAll(".role-option").forEach(x =>
-      x.classList.toggle("active", x === btn)
-    );
-  });
+document.addEventListener('change', e => {
+  const k = e.target.dataset && e.target.dataset.k; if (!k) return;
+  S[k] = (k === 'year' || k === 'month') ? +e.target.value : e.target.value;
+  if (k === 'year') S.month = 0;
+  go(S.page);
 });
-
-document.querySelectorAll("[data-page]").forEach(btn => {
-  btn.addEventListener("click", () => navigate(btn.dataset.page));
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !sessionStorage.getItem(TK) || !S.meta) return;
+  try { const old = S.ver, v = await post({ action: 'version', token: sessionStorage.getItem(TK) }); if (v.dataVersion !== old) refresh(); } catch (e) { /* পরে আবার চেষ্টা */ }
 });
-
-$("refresh-button").addEventListener("click", () => {
-  loadPage(APP_STATE.currentPage);
-});
-
-$("logout-button").addEventListener("click", logout);
-
-$("year-selector").addEventListener("change", e => {
-  APP_STATE.year = Number(e.target.value);
-  loadPage(APP_STATE.currentPage);
-});
-
-document.addEventListener("change", e => {
-  if (e.target.id === "month-filter") {
-    loadMonth(Number(e.target.value));
-  }
-});
-
-document.addEventListener("input", e => {
-  if (e.target.id !== "transaction-search") return;
-
-  const query = e.target.value.trim().toLocaleLowerCase();
-  const filtered = APP_STATE.transactionRows.filter(row => {
-    const searchable = [
-      row.date, row.type, row.source, row.item, row.note, row.amount
-    ].join(" ").toLocaleLowerCase();
-    return searchable.includes(query);
-  });
-
-  const results = $("transaction-results");
-  if (!results) return;
-
-  results.innerHTML = section("লেনদেনের তালিকা",
-    table(["তারিখ","ধরন","উৎস","খাত","টাকা","বিবরণ"],
-      filtered.map(x => [
-        x.date, x.type, x.source, x.item,
-        money(x.amount), x.note
-      ])
-    )
-  );
-});
-
-async function loadMonth(month) {
-  const selected = Number(month);
-  if (!Number.isInteger(selected) || selected < 1 || selected > 12) return;
-
-  APP_STATE.selectedMonth = selected;
-  APP_STATE.currentPage = "month";
-  const requestId = ++APP_STATE.requestId;
-  const content = $("page-content");
-  content.innerHTML = `<div class="loading">তথ্য লোড হচ্ছে...</div>`;
-
-  try {
-    const result = await apiRequest("month", {
-      year: APP_STATE.year,
-      month: selected
-    });
-
-    if (requestId !== APP_STATE.requestId) return;
-
-    content.innerHTML = pageHeading("month") + renderMonth(result.data || {});
-    setActiveNavigation("month");
-    setConnection(true);
-    setLastSync();
-  } catch (e) {
-    if (requestId !== APP_STATE.requestId) return;
-    content.innerHTML = pageHeading("month") +
-      `<div class="message error">${safe(e.message)}</div>`;
-  }
-}
-
-window.addEventListener("online", () => {
-  setConnection(true);
-  if (APP_STATE.token) loadPage(APP_STATE.currentPage);
-});
-
-window.addEventListener("offline", () => {
-  setConnection(false, "অফলাইন");
-});
-
-setInterval(() => {
-  if (navigator.onLine && APP_STATE.token) {
-    loadPage(APP_STATE.currentPage);
-  }
-}, REFRESH_INTERVAL);
-
-/* ==========================================
-   INITIALIZE
-   ========================================== */
-
-async function initializeApp() {
-  if (!navigator.onLine) {
-    setConnection(false, "অফলাইন");
-  } else {
-    try {
-      await apiRequest("ping");
-      setConnection(true);
-    } catch (e) {
-      setConnection(false, "সার্ভার সংযোগ নেই");
-    }
-  }
-
-  if (APP_STATE.token) {
-    showDashboard();
-
-    try {
-      await loadMeta();
-      await loadPage("dashboard");
-    } catch (e) {
-      console.error(e);
-      await logout();
-    }
-  } else {
-    $("login-section").hidden = false;
-    $("dashboard-section").hidden = true;
-  }
-}
-
-initializeApp();
+window.addEventListener('online', syncLabel); window.addEventListener('offline', syncLabel);
+$('#sync').onclick = refresh;
+$('#go').onclick = login;
+$('#pin').onkeydown = e => { if (e.key === 'Enter') login(); };
+(async function boot() {
+  if (!sessionStorage.getItem(TK)) return;
+  try { await start(); } catch (e) { /* লগইন পর্দাই থাকবে */ }
+})();
