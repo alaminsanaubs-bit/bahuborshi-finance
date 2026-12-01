@@ -1,4 +1,3 @@
-
 "use strict";
 
 /* ==========================================
@@ -17,8 +16,11 @@ const APP_STATE = {
   role: sessionStorage.getItem("bmf_role") || "",
   currentPage: "dashboard",
   year: 2026,
+  selectedMonth: 1,
   meta: null,
-  loading: false
+  loading: false,
+  requestId: 0,
+  transactionRows: []
 };
 
 const $ = id => document.getElementById(id);
@@ -177,6 +179,8 @@ async function logout() {
 
   APP_STATE.token = "";
   APP_STATE.role = "";
+  APP_STATE.requestId++;
+  APP_STATE.transactionRows = [];
   sessionStorage.removeItem("bmf_token");
   sessionStorage.removeItem("bmf_role");
 
@@ -196,9 +200,15 @@ function showDashboard() {
 
 async function loadMeta() {
   const result = await apiRequest("meta");
-  APP_STATE.meta = result.data;
+  const data = result.data || {};
+  APP_STATE.meta = data;
 
-  const years = result.data.years || [];
+  // API থেকে আসা বছরগুলো Number-এ রূপান্তর করা হচ্ছে,
+  // যাতে "2027" এবং 2027-এর মধ্যে তুলনার সমস্যা না হয়।
+  const years = Array.isArray(data.years)
+    ? data.years.map(Number).filter(Number.isFinite)
+    : [];
+
   const select = $("year-selector");
 
   if (select && years.length) {
@@ -209,9 +219,9 @@ async function loadMeta() {
     const current = Number(select.value);
     APP_STATE.year = years.includes(current)
       ? current
-      : years[0];
+      : (years.includes(APP_STATE.year) ? APP_STATE.year : years[0]);
 
-    select.value = APP_STATE.year;
+    select.value = String(APP_STATE.year);
   }
 }
 
@@ -427,9 +437,7 @@ function renderDashboard(d) {
       <p>বর্তমান নগদ: <strong>${money(h.cashToday)}</strong></p>
     `)}
   `;
-}
-
-/* ==========================================
+}/* ==========================================
    MONTHLY PAGE
    ========================================== */
 
@@ -438,6 +446,9 @@ function renderMonth(d) {
     x.name, money(x.budget), money(x.actual),
     money(x.diff), pct(x.pct)
   ]);
+
+  const monthNames = APP_STATE.meta?.monthNames || [];
+  const selectedMonth = Number(d.month || APP_STATE.selectedMonth || 1);
 
   return `
     <div class="stats-grid">
@@ -448,8 +459,8 @@ function renderMonth(d) {
     </div>
     ${section("মাস নির্বাচন", `
       <select id="month-filter">
-        ${(APP_STATE.meta?.monthNames || []).map((n,i) =>
-          `<option value="${i+1}" ${i+1 === d.month ? "selected" : ""}>${safe(n)}</option>`
+        ${monthNames.map((n,i) =>
+          `<option value="${i+1}" ${i+1 === selectedMonth ? "selected" : ""}>${safe(n)}</option>`
         ).join("")}
       </select>
     `)}
@@ -632,20 +643,24 @@ function renderDebts(d) {
    ========================================== */
 
 function renderTransactions(d) {
+  const rows = Array.isArray(d.rows) ? d.rows : [];
+
   return `
     ${section("লেনদেন অনুসন্ধান", `
-      <p>সর্বমোট লেনদেন: ${number(d.total)}</p>
+      <p>মোট পাওয়া লেনদেন: ${number(d.total ?? rows.length)}</p>
       <input id="transaction-search" type="search"
-        placeholder="নাম, বিবরণ বা খুঁজুন">
+        placeholder="তারিখ, ধরন, উৎস, খাত বা বিবরণ লিখুন">
     `)}
-    ${section("লেনদেনের তালিকা",
-      table(["তারিখ","ধরন","উৎস","খাত","টাকা","বিবরণ"],
-        (d.rows || []).map(x => [
-          x.date, x.type, x.source, x.item,
-          money(x.amount), x.note
-        ])
-      )
-    )}
+    <div id="transaction-results">
+      ${section("লেনদেনের তালিকা",
+        table(["তারিখ","ধরন","উৎস","খাত","টাকা","বিবরণ"],
+          rows.map(x => [
+            x.date, x.type, x.source, x.item,
+            money(x.amount), x.note
+          ])
+        )
+      )}
+    </div>
   `;
 }
 
@@ -661,6 +676,7 @@ async function loadPage(page) {
   }
 
   APP_STATE.currentPage = page;
+  const requestId = ++APP_STATE.requestId;
   setActiveNavigation(page);
 
   const content = $("page-content");
@@ -674,7 +690,7 @@ async function loadPage(page) {
       params.year = APP_STATE.year;
     }
 
-    if (page === "month") params.month = 1;
+    if (page === "month") params.month = APP_STATE.selectedMonth;
     if (page === "transactions") {
       params.limit = 50;
       params.sort = "desc";
@@ -686,7 +702,14 @@ async function loadPage(page) {
     }
 
     const result = await apiRequest(page, params);
-    const d = result.data;
+
+    // পুরোনো কোনো request পরে শেষ হলে নতুন পৃষ্ঠার UI যেন বদলে না দেয়।
+    if (requestId !== APP_STATE.requestId || page !== APP_STATE.currentPage) return;
+
+    const d = result.data || {};
+    if (page === "transactions") {
+      APP_STATE.transactionRows = Array.isArray(d.rows) ? d.rows : [];
+    }
 
     const renderers = {
       dashboard: renderDashboard,
@@ -702,13 +725,15 @@ async function loadPage(page) {
     };
 
     content.innerHTML = pageHeading(page) +
-      (renderers[page] ? renderers[page](d || {}) :
+      (renderers[page] ? renderers[page](d) :
         `<p>এই পৃষ্ঠার তথ্য পাওয়া যায়নি।</p>`);
 
     setConnection(true);
     setLastSync();
 
   } catch (e) {
+    if (requestId !== APP_STATE.requestId) return;
+
     content.innerHTML = pageHeading(page) +
       `<div class="message error">${safe(e.message)}</div>`;
 
@@ -717,9 +742,7 @@ async function loadPage(page) {
       showError("সেশন শেষ হয়েছে। আবার PIN দিয়ে প্রবেশ করুন।");
     }
   }
-}
-
-/* ==========================================
+}/* ==========================================
    EVENTS
    ========================================== */
 
@@ -764,19 +787,56 @@ document.addEventListener("change", e => {
   }
 });
 
+document.addEventListener("input", e => {
+  if (e.target.id !== "transaction-search") return;
+
+  const query = e.target.value.trim().toLocaleLowerCase();
+  const filtered = APP_STATE.transactionRows.filter(row => {
+    const searchable = [
+      row.date, row.type, row.source, row.item, row.note, row.amount
+    ].join(" ").toLocaleLowerCase();
+    return searchable.includes(query);
+  });
+
+  const results = $("transaction-results");
+  if (!results) return;
+
+  results.innerHTML = section("লেনদেনের তালিকা",
+    table(["তারিখ","ধরন","উৎস","খাত","টাকা","বিবরণ"],
+      filtered.map(x => [
+        x.date, x.type, x.source, x.item,
+        money(x.amount), x.note
+      ])
+    )
+  );
+});
+
 async function loadMonth(month) {
+  const selected = Number(month);
+  if (!Number.isInteger(selected) || selected < 1 || selected > 12) return;
+
+  APP_STATE.selectedMonth = selected;
+  APP_STATE.currentPage = "month";
+  const requestId = ++APP_STATE.requestId;
   const content = $("page-content");
   content.innerHTML = `<div class="loading">তথ্য লোড হচ্ছে...</div>`;
 
   try {
     const result = await apiRequest("month", {
       year: APP_STATE.year,
-      month
+      month: selected
     });
-    content.innerHTML = pageHeading("month") + renderMonth(result.data);
+
+    if (requestId !== APP_STATE.requestId) return;
+
+    content.innerHTML = pageHeading("month") + renderMonth(result.data || {});
+    setActiveNavigation("month");
+    setConnection(true);
     setLastSync();
   } catch (e) {
-    content.innerHTML = `<div class="message error">${safe(e.message)}</div>`;
+    if (requestId !== APP_STATE.requestId) return;
+    content.innerHTML = pageHeading("month") +
+      `<div class="message error">${safe(e.message)}</div>`;
   }
 }
 
