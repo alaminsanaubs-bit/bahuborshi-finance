@@ -9,23 +9,22 @@
 const APP_CONFIG = {
   NAME: "বহুবর্ষী ফাইন্যান্স",
   VERSION: "1.0.0",
-
-  // আপনার Google Apps Script Web App URL
   API_URL: "https://script.google.com/macros/s/AKfycbwjPr0fiFxjHMye-H-GY_BvGmG4WyusJhUzdMZ8s4gkjxqZGqlBRrvdrCi82O6tfUDe3g/exec"
 };
 
 const REFRESH_INTERVAL = 5 * 60 * 1000;
-
-/* =========================================
-   অ্যাপের অবস্থা
-   ========================================= */
 
 const APP_STATE = {
   token: sessionStorage.getItem("bmf_token") || "",
   role: sessionStorage.getItem("bmf_role") || "",
   currentPage: "dashboard",
   loading: false,
-  lastSync: null
+  lastSync: null,
+  years: [],
+  selectedYear: null,
+  selectedMonth: new Date().getMonth() + 1,
+  rangeFrom: null,
+  rangeTo: null
 };
 
 /* =========================================
@@ -37,13 +36,10 @@ const ELEMENTS = {
   pin: document.getElementById("user-pin"),
   loginButton: document.getElementById("login-button"),
   loginMessage: document.getElementById("login-message"),
-
   dashboard: document.getElementById("dashboard-section"),
   pageContent: document.getElementById("page-content"),
-
   connectionStatus: document.getElementById("connection-status"),
   lastSync: document.getElementById("last-sync"),
-
   refreshButton: document.getElementById("refresh-button"),
   logoutButton: document.getElementById("logout-button")
 };
@@ -98,9 +94,7 @@ function escapeHTML(value) {
 function formatMoney(value) {
   const number = Number(value);
 
-  if (!Number.isFinite(number)) {
-    return "—";
-  }
+  if (!Number.isFinite(number)) return "—";
 
   return "৳ " + number.toLocaleString("en-BD", {
     maximumFractionDigits: 2
@@ -170,8 +164,6 @@ async function apiRequest(action, params = {}) {
   };
 
   if (action === "login") {
-    // Backend compatibility:
-    // login_() পুরো req গ্রহণ করে।
     if (params.pin !== undefined) {
       requestBody.pin = params.pin;
     }
@@ -224,10 +216,7 @@ async function checkServer() {
 
 async function login(pin) {
   if (!pin || !pin.trim()) {
-    showMessage(
-      ELEMENTS.loginMessage,
-      "আপনার PIN লিখুন।"
-    );
+    showMessage(ELEMENTS.loginMessage, "আপনার PIN লিখুন।");
     return;
   }
 
@@ -240,7 +229,6 @@ async function login(pin) {
     });
 
     const data = result.data || result;
-
     const token = data.token || result.token;
     const role = data.role || result.role;
 
@@ -254,8 +242,8 @@ async function login(pin) {
     sessionStorage.setItem("bmf_token", token);
     sessionStorage.setItem("bmf_role", APP_STATE.role);
 
+    await loadMeta();
     showDashboard();
-
     await loadPage("dashboard");
 
   } catch (error) {
@@ -342,12 +330,96 @@ function setActiveNavigation(pageName) {
   });
 }
 
+/* =========================================
+   পৃষ্ঠা শিরোনাম ও ফিল্টার
+   ========================================= */
+
 function renderPageTitle(pageName) {
   const title = PAGE_TITLES[pageName] || "হিসাব";
+
+  const yearPages = [
+    "dashboard",
+    "month",
+    "annual",
+    "budget",
+    "savings",
+    "debts",
+    "transactions"
+  ];
+
+  const yearOptions = APP_STATE.years.map(function (year) {
+    return `<option value="${year}" ${
+      Number(APP_STATE.selectedYear) === Number(year)
+        ? "selected"
+        : ""
+    }>${year}</option>`;
+  }).join("");
+
+  let filters = "";
+
+  if (yearPages.includes(pageName) && APP_STATE.years.length) {
+    filters += `
+      <label class="app-filter">
+        <span>বছর</span>
+        <select id="page-year-filter" aria-label="বছর নির্বাচন">
+          ${yearOptions}
+        </select>
+      </label>`;
+  }
+
+  if (pageName === "month") {
+    const months = [
+      "জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল",
+      "মে", "জুন", "জুলাই", "আগস্ট",
+      "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"
+    ];
+
+    filters += `
+      <label class="app-filter">
+        <span>মাস</span>
+        <select id="page-month-filter">
+          ${months.map((name, i) => `
+            <option value="${i + 1}"
+              ${APP_STATE.selectedMonth === i + 1 ? "selected" : ""}>
+              ${name}
+            </option>
+          `).join("")}
+        </select>
+      </label>`;
+  }
+
+  if (pageName === "range") {
+    const from = APP_STATE.rangeFrom ?? APP_STATE.years[0];
+    const to = APP_STATE.rangeTo ?? APP_STATE.years[APP_STATE.years.length - 1];
+
+    filters = `
+      <label class="app-filter">
+        <span>শুরুর বছর</span>
+        <select id="range-from-filter">
+          ${APP_STATE.years.map(y => `
+            <option value="${y}" ${Number(from) === Number(y) ? "selected" : ""}>
+              ${y}
+            </option>
+          `).join("")}
+        </select>
+      </label>
+
+      <label class="app-filter">
+        <span>শেষের বছর</span>
+        <select id="range-to-filter">
+          ${APP_STATE.years.map(y => `
+            <option value="${y}" ${Number(to) === Number(y) ? "selected" : ""}>
+              ${y}
+            </option>
+          `).join("")}
+        </select>
+      </label>`;
+  }
 
   return `
     <div class="page-heading">
       <h2>${escapeHTML(title)}</h2>
+      <div class="page-filters">${filters}</div>
     </div>
   `;
 }
@@ -426,9 +498,7 @@ function renderArray(data) {
       <table>
         <thead>
           <tr>
-            ${headers.map(key =>
-              `<th>${escapeHTML(key)}</th>`
-            ).join("")}
+            ${headers.map(key => `<th>${escapeHTML(key)}</th>`).join("")}
           </tr>
         </thead>
         <tbody>
@@ -464,6 +534,142 @@ function renderData(data) {
 }
 
 /* =========================================
+   বছর ও মাসের তালিকা
+   ========================================= */
+
+async function loadMeta() {
+  const result = await apiRequest("meta", {});
+  const data = result.data || {};
+
+  const years = Array.isArray(data.years)
+    ? data.years.map(Number).filter(Number.isFinite)
+    : [];
+
+  if (!years.length) {
+    throw new Error("সার্ভার থেকে বছরের তালিকা পাওয়া যায়নি।");
+  }
+
+  APP_STATE.years = years;
+
+  const todayYear = new Date().getFullYear();
+
+  if (
+    !APP_STATE.selectedYear ||
+    !years.includes(Number(APP_STATE.selectedYear))
+  ) {
+    APP_STATE.selectedYear = years.includes(todayYear)
+      ? todayYear
+      : years[0];
+  }
+
+  if (
+    !APP_STATE.rangeFrom ||
+    !years.includes(Number(APP_STATE.rangeFrom))
+  ) {
+    APP_STATE.rangeFrom = years[0];
+  }
+
+  if (
+    !APP_STATE.rangeTo ||
+    !years.includes(Number(APP_STATE.rangeTo))
+  ) {
+    APP_STATE.rangeTo = years[years.length - 1];
+  }
+}
+
+/* =========================================
+   নির্বাচিত বছরের তথ্য পাঠানো
+   ========================================= */
+
+function getPageParams(pageName) {
+  const year = Number(APP_STATE.selectedYear);
+
+  if (
+    pageName === "dashboard" ||
+    pageName === "annual" ||
+    pageName === "budget" ||
+    pageName === "savings" ||
+    pageName === "debts"
+  ) {
+    return { year: year };
+  }
+
+  if (pageName === "month") {
+    return {
+      year: year,
+      month: Number(APP_STATE.selectedMonth)
+    };
+  }
+
+  if (pageName === "range") {
+    return {
+      from: Number(APP_STATE.rangeFrom),
+      to: Number(APP_STATE.rangeTo)
+    };
+  }
+
+  if (pageName === "transactions") {
+    const y = String(year);
+
+    return {
+      from: y + "-01-01",
+      to: y + "-12-31",
+      limit: 50,
+      offset: 0
+    };
+  }
+
+  return {};
+}
+
+/* =========================================
+   ফিল্টার ইভেন্ট
+   ========================================= */
+
+function bindPageFilters(pageName) {
+  const yearSelect = document.getElementById("page-year-filter");
+
+  if (yearSelect) {
+    yearSelect.addEventListener("change", function () {
+      const nextYear = Number(yearSelect.value);
+
+      if (APP_STATE.years.includes(nextYear)) {
+        APP_STATE.selectedYear = nextYear;
+        loadPage(pageName);
+      }
+    });
+  }
+
+  const monthSelect = document.getElementById("page-month-filter");
+
+  if (monthSelect) {
+    monthSelect.addEventListener("change", function () {
+      APP_STATE.selectedMonth = Number(monthSelect.value);
+      loadPage(pageName);
+    });
+  }
+
+  const fromSelect = document.getElementById("range-from-filter");
+  const toSelect = document.getElementById("range-to-filter");
+
+  if (fromSelect && toSelect) {
+    const reload = function () {
+      APP_STATE.rangeFrom = Number(fromSelect.value);
+      APP_STATE.rangeTo = Number(toSelect.value);
+
+      if (APP_STATE.rangeTo < APP_STATE.rangeFrom) {
+        APP_STATE.rangeTo = APP_STATE.rangeFrom;
+      }
+
+      loadPage(pageName);
+    };
+
+    fromSelect.addEventListener("change", reload);
+    toSelect.addEventListener("change", reload);
+  }
+}
+
+/* =========================================
    পৃষ্ঠা লোড
    ========================================= */
 
@@ -484,7 +690,6 @@ async function loadPage(pageName) {
   }
 
   APP_STATE.currentPage = pageName;
-
   setActiveNavigation(pageName);
 
   if (ELEMENTS.pageContent) {
@@ -494,13 +699,16 @@ async function loadPage(pageName) {
   }
 
   try {
-    const result = await apiRequest(action, {});
+    const params = getPageParams(pageName);
+    const result = await apiRequest(action, params);
     const data = result.data;
 
     if (ELEMENTS.pageContent) {
       ELEMENTS.pageContent.innerHTML =
         renderPageTitle(pageName) +
         renderData(data);
+
+      bindPageFilters(pageName);
     }
 
     updateConnectionStatus(true);
@@ -520,6 +728,7 @@ async function loadPage(pageName) {
       /session|token|অনুমতি|login/i.test(error.message)
     ) {
       await logout();
+
       showMessage(
         ELEMENTS.loginMessage,
         "আপনার সেশন শেষ হয়েছে। আবার PIN দিয়ে লগইন করুন।"
@@ -529,7 +738,7 @@ async function loadPage(pageName) {
 }
 
 /* =========================================
-   সব তথ্য রিফ্রেশ
+   রিফ্রেশ
    ========================================= */
 
 async function refreshCurrentPage() {
@@ -589,7 +798,7 @@ if (ELEMENTS.logoutButton) {
 }
 
 /* =========================================
-   অনলাইন / অফলাইন অবস্থা
+   অনলাইন / অফলাইন
    ========================================= */
 
 window.addEventListener("online", function () {
@@ -630,9 +839,9 @@ async function initializeApp() {
   }
 
   if (APP_STATE.token) {
-    showDashboard();
-
     try {
+      await loadMeta();
+      showDashboard();
       await loadPage("dashboard");
     } catch (error) {
       console.error(error);
