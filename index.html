@@ -1,158 +1,39 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="bn">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#063526">
-  <meta name="description" content="বহুবর্ষী ফাইন্যান্স — পারিবারিক আর্থিক হিসাব ২০২৬–২০৩৫">
-  <title>বহুবর্ষী ফাইন্যান্স</title>
-
-  <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css">
-  <link rel="icon" href="icons/icon-192.png">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#06251a">
+<title>বহুবর্ষী ফাইন্যান্স</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
 </head>
-
 <body>
-<div id="app">
-
-  <!-- LOGIN SCREEN -->
-  <main id="login-section">
-
-    <section class="login-card">
-
-      <div class="login-logo">
-        <div class="logo-placeholder">🏦</div>
-      </div>
-
-      <h1>বহুবর্ষী ফাইন্যান্স</h1>
-      <p class="login-subtitle">পারিবারিক আর্থিক হিসাব ২০২৬–২০৩৫</p>
-
-      <div class="role-selector" id="role-selector">
-        <button type="button" class="role-option active" data-role="family">
-          পরিবার
-        </button>
-        <button type="button" class="role-option" data-role="owner">
-          মালিক
-        </button>
-      </div>
-
-      <form id="login-form">
-
-        <label for="user-pin" class="visually-hidden">আপনার PIN</label>
-
-        <input
-          type="password"
-          id="user-pin"
-          name="pin"
-          inputmode="numeric"
-          autocomplete="current-password"
-          maxlength="6"
-          placeholder="●  ●  ●  ●  ●  ●"
-          required
-        >
-
-        <button type="submit" id="login-button">
-          প্রবেশ করুন
-        </button>
-
-      </form>
-
-      <p id="login-message" role="alert"></p>
-
-      <p class="login-note">
-        এটি ডেমো নয়। আপনার PIN সার্ভারে যাচাই হবে।
-      </p>
-
-    </section>
-  </main>
-
-
-  <!-- MAIN APP -->
-  <main id="dashboard-section" hidden>
-
-    <header id="app-header">
-      <div class="brand">
-        <h1>বহুবর্ষী ফাইন্যান্স</h1>
-        <p>MULTI-YEAR FINANCE</p>
-      </div>
-
-      <div class="header-actions">
-        <span id="connection-status">সংযোগ পরীক্ষা হচ্ছে...</span>
-        <button type="button" id="refresh-button">↻</button>
-        <button type="button" id="logout-button">লগআউট</button>
-      </div>
-    </header>
-
-
-    <!-- YEAR SELECTOR -->
-    <section class="year-toolbar">
-      <label for="year-selector">হিসাবের বছর</label>
-      <select id="year-selector">
-        <option value="2026">২০২৬</option>
-        <option value="2027">২০২৭</option>
-        <option value="2028">২০২৮</option>
-        <option value="2029">২০২৯</option>
-        <option value="2030">২০৩০</option>
-        <option value="2031">২০৩১</option>
-        <option value="2032">২০৩২</option>
-        <option value="2033">২০৩৩</option>
-        <option value="2034">২০৩৪</option>
-        <option value="2035">২০৩৫</option>
-      </select>
-    </section>
-
-
-    <!-- DESKTOP NAVIGATION -->
-    <nav id="main-navigation" aria-label="প্রধান মেনু">
-      <button type="button" data-page="dashboard">ড্যাশবোর্ড</button>
-      <button type="button" data-page="transactions">লেনদেন</button>
-      <button type="button" data-page="budget">বাজেট</button>
-      <button type="button" data-page="savings">সঞ্চয়</button>
-      <button type="button" data-page="month">মাসিক হিসাব</button>
-      <button type="button" data-page="annual">বার্ষিক হিসাব</button>
-      <button type="button" data-page="compare">বছর তুলনা</button>
-      <button type="button" data-page="range">সময়সীমা</button>
-      <button type="button" data-page="debts">ঋণ</button>
-      <button type="button" data-page="alltime">সর্বমোট হিসাব</button>
-    </nav>
-
-
-    <!-- PAGE CONTENT -->
-    <section id="page-content" aria-live="polite">
-      <h2>ড্যাশবোর্ড</h2>
-      <p>তথ্য লোড হওয়ার অপেক্ষায়...</p>
-    </section>
-
-
-    <!-- FOOTER -->
-    <footer id="app-footer">
-      <p id="last-sync">সর্বশেষ আপডেট: অপেক্ষমাণ</p>
-    </footer>
-
-
-    <!-- MOBILE BOTTOM NAVIGATION -->
-    <nav class="mobile-bottom-nav" aria-label="মোবাইল মেনু">
-      <button type="button" data-page="dashboard">
-        <span>🏠</span><small>ড্যাশবোর্ড</small>
-      </button>
-      <button type="button" data-page="transactions">
-        <span>📒</span><small>লেনদেন</small>
-      </button>
-      <button type="button" data-page="budget">
-        <span>🎯</span><small>বাজেট</small>
-      </button>
-      <button type="button" data-page="savings">
-        <span>💰</span><small>সঞ্চয়</small>
-      </button>
-      <button type="button" data-page="annual">
-        <span>☰</span><small>আরও</small>
-      </button>
-    </nav>
-
-  </main>
+<section id="login">
+ <div class="lbox">
+  <img class="ic" src="icon-192.png" alt="বহুবর্ষী ফাইন্যান্স">
+  <h1>বহুবর্ষী ফাইন্যান্স</h1>
+  <p>পারিবারিক আর্থিক হিসাব ২০২৬–২০৩৫</p>
+  <input class="pin" id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="••••••" aria-label="PIN">
+  <button class="btn" id="go">প্রবেশ করুন</button>
+  <p class="hint" id="lh">আপনার PIN দিয়ে প্রবেশ করুন।</p>
+ </div>
+</section>
+<div id="app" hidden>
+ <aside id="side"></aside>
+ <main>
+  <div class="top"><h2 id="ttl"></h2><button class="chip ok" id="sync" aria-label="রিফ্রেশ">রিফ্রেশ</button><img class="av" src="profile.jpg" alt="প্রোফাইল"></div>
+  <div id="banner"></div>
+  <div id="view"></div>
+ </main>
+ <nav id="bottom" aria-label="মূল মেনু"></nav>
+ <div id="more" hidden></div>
 </div>
-
-<script src="app.js" defer></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
