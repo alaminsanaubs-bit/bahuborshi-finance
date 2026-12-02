@@ -10,6 +10,25 @@ const ST = { ok: 'ঠিক আছে', watch: 'সতর্ক: 80%-এর ব�
 const stOf = (b, a) => b === 0 ? (a > 0 ? 'no_budget' : 'none') : a > b ? 'over' : a >= 0.8 * b ? 'watch' : 'ok';
 const stClr = s => s === 'over' || s === 'no_budget' ? 'var(--bad)' : s === 'watch' ? 'var(--gold2)' : 'var(--mute)';
 const yearBars = (labels, vals) => bars(labels, [{ v: vals, c: '#e5b94e' }]);
+// চার্ট: কম বার থাকলে বার সরু রাখে (পুরো প্রস্থ জুড়ে বিশাল ব্লক হয় না) ও মাথায় অঙ্ক দেখায়
+function bars(labels, series, h = 170) {
+  const W = 360, pl = 4, pb = 22, pt = 16, n = labels.length, gw = (W - pl * 2) / n, bw = Math.min(26, Math.max(3, (gw - 6) / series.length));
+  const mx = Math.max(1, ...series.flatMap(s => s.v));
+  let o = `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="চার্ট">`;
+  for (let g = 0; g <= 3; g++) { const y = pt + (h - pb - pt) * g / 3; o += `<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="#1f5f44" stroke-width=".6"/>`; }
+  labels.forEach((l, i) => {
+    const x0 = pl + i * gw + (gw - series.length * bw) / 2;
+    series.forEach((s, j) => {
+      const v = s.v[i] || 0, bh = (h - pb - pt) * v / mx, x = x0 + j * bw;
+      o += `<rect x="${x}" y="${h - pb - bh}" width="${bw - 1.5}" height="${bh}" rx="2" fill="${s.c}"/>`;
+      if (n <= 4 && v) o += `<text x="${x + (bw - 1.5) / 2}" y="${h - pb - bh - 4}" text-anchor="middle" font-size="10" fill="#f3f8f4">${fmt(v)}</text>`;
+    });
+    o += `<text x="${pl + i * gw + gw / 2}" y="${h - 7}" text-anchor="middle" font-size="${n > 8 ? 8 : 9.5}" fill="#9fbcad">${l}</text>`;
+  });
+  return o + '</svg>';
+}
+const shareList = (rows, total, clr) => rows.filter(r => r.v > 0).map(r => `<div class="row"><div class="rl"><span>${esc(r.n)}</span><span>${tk(r.v)} <small style="color:var(--mute)">${total ? Math.round(r.v / total * 100) : 0}%</small></span></div><div class="bar"><i style="width:${total ? r.v / total * 100 : 0}%${clr ? ';background:' + clr : ''}"></i></div></div>`).join('');
+const trendBlock = (title, ys, tr, note) => ys.length >= 2 ? `<h3>${title}</h3><div class="panel">${yearBars(ys.map(String), tr)}</div>` : `<p class="note">${note}</p>`;
 
 /* ---------- বাজেট ---------- */
 async function pBud() {
@@ -53,7 +72,7 @@ async function pSav() {
   const la = lastActive(), ys = d.years.filter(yy => yy <= la);
   const tr = ys.map((_, i) => d.trend.filter(a => !S.st || a.type === S.st).reduce((s, a) => s + a.byYear[i], 0));
   let h = f + `<p class="note">বছর শেষে মূল্য, ${y}</p><div class="grid">${card('মোট ' + (S.st || 'সঞ্চয় ও বিনিয়োগ'), tk(sum(L, 'value')), '', 'big')}${S.st ? '' : card('শুধু সঞ্চয়', tk(sv)) + card('শুধু বিনিয়োগ', tk(iv))}${card('এ বছর জমা', tk(sum(L, 'deposits')))}${card('লভ্যাংশ', tk(sum(L, 'dividends')))}${card('উত্তোলন', tk(sum(L, 'withdrawals')))}</div>`;
-  h += `<h3>বছর শেষে মোট মূল্য</h3><div class="panel">${yearBars(ys.map(String), tr)}</div>`;
+  h += `<h3>অ্যাকাউন্ট অনুযায়ী মূল্য, ${y}</h3><div class="panel">${shareList(L.map(a => ({ n: a.name, v: a.value })), sum(L, 'value'))}</div>` + trendBlock('বছর শেষে মোট মূল্য', ys, tr, 'একাধিক বছরের এন্ট্রি এলে বছর অনুযায়ী গ্রাফ এখানে আসবে।');
   h += `<h3>অ্যাকাউন্ট, ${y}</h3><div class="tw"><table><thead><tr><th>অ্যাকাউন্ট</th><th>ধরন</th><th style="text-align:right">বছরের শুরুতে</th><th style="text-align:right">জমা</th><th style="text-align:right">লভ্যাংশ</th><th style="text-align:right">উত্তোলন</th><th style="text-align:right">স্থানান্তর</th><th style="text-align:right">বছর শেষে</th></tr></thead><tbody>` +
     L.map(a => `<tr><td>${esc(a.name)}</td><td>${esc(a.type)}</td><td class="n">${fmt(a.yearStart)}</td><td class="n">${fmt(a.deposits)}</td><td class="n">${fmt(a.dividends)}</td><td class="n">${fmt(a.withdrawals)}</td><td class="n">${tk(a.transferIn - a.transferOut)}</td><td class="n">${fmt(a.value)}${a.marketValue !== null ? '<br><small style="color:var(--mute)">বাজারমূল্য</small>' : ''}</td></tr>`).join('') +
     `<tr><td><b>মোট</b></td><td></td><td class="n">${fmt(sum(L, 'yearStart'))}</td><td class="n">${fmt(sum(L, 'deposits'))}</td><td class="n">${fmt(sum(L, 'dividends'))}</td><td class="n">${fmt(sum(L, 'withdrawals'))}</td><td class="n">${tk(sum(L, 'transferIn') - sum(L, 'transferOut'))}</td><td class="n">${fmt(sum(L, 'value'))}</td></tr></tbody></table></div>`;
@@ -76,7 +95,7 @@ async function pDebt() {
   const la = lastActive(), ys = d.years.filter(yy => yy <= la);
   const tr = ys.map((_, i) => d.trend.filter(c => !S.ct || c.name === S.ct).reduce((s, c) => s + c.byYear[i], 0));
   let h = f + `<p class="note">বছর শেষে ঋণের অবস্থা, ${y}</p><div class="grid">${card((S.ct ? esc(S.ct) + ' — ' : '') + 'ঋণ বাকি', tk(sum(L, 'closing')), 'neg', 'big')}${card('এ বছর পরিশোধ', tk(sum(L, 'paid')))}${card('নতুন দেনা', tk(sum(L, 'newDebt')))}${card('বছরের শুরুতে', tk(sum(L, 'yearStart')))}${card('শুরুর মোট ঋণ', tk(sum(L, 'opening')))}</div>`;
-  h += `<h3>বছর শেষে ঋণ বাকি</h3><div class="panel">${yearBars(ys.map(String), tr)}</div>`;
+  h += `<h3>পাওনাদার অনুযায়ী ঋণ বাকি, ${y}</h3><div class="panel">${shareList(L.map(c => ({ n: c.name, v: c.closing })), sum(L, 'closing'), '#f0705f')}</div>` + trendBlock('বছর শেষে ঋণ বাকি', ys, tr, 'একাধিক বছরের এন্ট্রি এলে ঋণ কমার গ্রাফ এখানে আসবে।');
   h += `<h3>পাওনাদার, ${y}</h3><div class="panel">` + L.map(c => `<div class="row"><div class="rl"><span>${esc(c.name)}</span><span>${tk(c.closing)} বাকি</span></div><div class="bar"><i style="width:${Math.min(100, c.payRate * 100)}%"></i></div><small style="color:var(--mute)">বছরের শুরুতে ${tk(c.yearStart)}${c.newDebt ? ', নতুন ' + tk(c.newDebt) : ''}, পরিশোধ ${tk(c.paid)}</small></div>`).join('') + '</div>';
   return h;
 }
