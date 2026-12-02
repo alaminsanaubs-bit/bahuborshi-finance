@@ -11,7 +11,9 @@ const PAGES = [['home', 'হোম', 'home'], ['dash', 'ড্যাশবোর
   ['sav', 'সঞ্চয় ও বিনিয়োগ', 'sav'], ['debt', 'ঋণ', 'debt'], ['cmp', 'বছর তুলনা', 'cmp'], ['set', 'সেটিংস', 'set']];
 const BOT = ['home', 'dash', 'tx', 'bud', 'more'];
 const TK = 'mf_token', TE = 'mf_exp';
-const S = { role: '', page: 'home', year: 0, month: 0, mn: '', meta: null, ver: '', synced: null };
+const S = { role: '', page: 'home', year: 0, month: 0, mn: '', yr0: 0, m0: 0, ty: '', q: '', pg: 0, meta: null, ver: '', synced: null };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad2 = n => (n < 10 ? '0' : '') + n;
 const MEMO = new Map();
 let expTimer = null, navSeq = 0;
 
@@ -105,9 +107,12 @@ async function start() {
 const FL = {
   year: ['বছর', () => S.meta.years.map(y => [y, y])],
   month: ['মাস', () => [[0, 'সব মাস'], ...S.meta.monthNames.map((m, i) => [i + 1, m])]],
-  mn: ['খাত', () => [['', 'সব খাত'], ...S.meta.mains.map(m => [m, m])]]
+  mn: ['খাত', () => [['', 'সব খাত'], ...S.meta.mains.map(m => [m, m])]],
+  yr0: ['বছর', () => [[0, 'সব বছর'], ...S.meta.years.map(y => [y, y])]],
+  m0: ['মাস', () => [[0, 'সব মাস'], ...S.meta.monthNames.map((m, i) => [i + 1, m])]],
+  ty: ['লেনদেনের ধরন', () => [['', 'সব ধরন'], ...S.meta.transactionTypes.map(t => [t, t])]]
 };
-const filters = ks => '<div class="filters">' + ks.map(k => `<label class="fl"><small>${FL[k][0]}</small><select data-k="${k}">${FL[k][1]().map(o => `<option value="${o[0]}" ${String(o[0]) === String(S[k]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>`).join('') + '</div>';
+const filters = ks => '<div class="filters">' + ks.map(k => `<label class="fl"><small>${FL[k][0]}</small><select data-k="${k}">${FL[k][1]().map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(S[k]) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`).join('') + '</div>';
 function nav() {
   $('#side').innerHTML = '<div class="brand"><img src="icon-192.png" alt="">বহুবর্ষী<br>ফাইন্যান্স</div>' + PAGES.map(p => `<button data-p="${p[0]}" class="${S.page === p[0] ? 'on' : ''}">${ic(p[2])}${p[1]}</button>`).join('');
   $('#bottom').innerHTML = BOT.map(k => { const p = PAGES.find(x => x[0] === k) || ['more', 'আরও', 'more']; return `<button data-p="${k}" class="${(S.page === k || (k === 'more' && !BOT.includes(S.page))) ? 'on' : ''}">${ic(p[2])}${p[1]}</button>`; }).join('');
@@ -143,21 +148,50 @@ async function pDash() {
   let h = f + `<p class="note">${lab}</p><div class="grid">${card('মোট আয়', tk(inc), '', 'big')}${card('মোট বণ্টন', tk(dist))}${card('আয় − বণ্টন', tk(inc - dist))}${card('সঞ্চয়ে জমা', tk(sav))}${card('সঞ্চয়ের হার', inc ? pct.format(sav / inc) : '—')}${card('নিয়মিত আয়', tk(reg))}${card('বাড়তি আয়', tk(inc - reg))}</div>`;
   if (!S.month) h += `<h3>বছর শেষে (${y})</h3><div class="grid">${card('মোট সম্পদ', tk(d.wealth.assets))}${card('ঋণ বাকি', tk(d.wealth.debt), 'neg')}${card('নিট সম্পদ', tk(d.wealth.netWorth), d.wealth.netWorth < 0 ? 'neg' : '')}${card('নগদ', tk(d.wealth.cashEndOfYear))}</div>`;
   const one = S.mn ? bars(SH, [{ v: an.mainsActual.find(x => x.name === S.mn).byMonth, c: '#e5b94e' }]) : bars(SH, [{ v: d.months.map(m => m.savings), c: '#e5b94e' }]);
-  h += `<div class="two"><div><h3>আয় বনাম বণ্টন</h3><div class="panel">${leg([{ n: 'আয়', c: '#e5b94e' }, { n: 'বণ্টন', c: '#4fcf8d' }])}${bars(SH, [{ v: d.months.map(m => m.income), c: '#e5b94e' }, { v: d.months.map(m => m.dist), c: '#4fcf8d' }])}</div></div><div><h3>${S.mn ? 'মাসভিত্তিক: ' + S.mn : 'মাসভিত্তিক সঞ্চয়'}</h3><div class="panel">${one}</div></div></div>`;
+  h += `<div class="two"><div><h3>আয় বনাম বণ্টন</h3><div class="panel">${leg([{ n: 'আয়', c: '#e5b94e' }, { n: 'বণ্টন', c: '#4fcf8d' }])}${bars(SH, [{ v: d.months.map(m => m.income), c: '#e5b94e' }, { v: d.months.map(m => m.dist), c: '#4fcf8d' }])}</div></div><div><h3>${S.mn ? 'মাসভিত্তিক: ' + esc(S.mn) : 'মাসভিত্তিক সঞ্চয়'}</h3><div class="panel">${one}</div></div></div>`;
   const pick = (arr, n) => { const r = arr.find(x => x.name === n); return !r ? 0 : S.month ? r.byMonth[S.month - 1] : r.total; };
   h += `<h3>কোন খাতে কত বণ্টন (${lab})</h3><div class="panel">` + an.mainsActual.filter(m => !S.mn || m.name === S.mn).map(m => {
     const a = pick(an.mainsActual, m.name); if (!a) return '';
-    const its = an.items.filter(i => i.main === m.name && (S.month ? i.byMonth[S.month - 1] : i.total)).map(i => `<div class="kv"><span>${i.name}</span><b>${tk(S.month ? i.byMonth[S.month - 1] : i.total)}</b></div>`).join('');
-    return `<details style="border-top:1px solid var(--line);padding:10px 0"><summary class="rl" style="cursor:pointer;list-style:none"><span>${m.name}</span><span>${tk(a)} <small style="color:var(--mute)">${dist ? Math.round(a / dist * 100) : 0}%</small></span></summary><div class="bar" style="margin:8px 0"><i style="width:${dist ? a / dist * 100 : 0}%"></i></div>${its}</details>`;
+    const its = an.items.filter(i => i.main === m.name && (S.month ? i.byMonth[S.month - 1] : i.total)).map(i => `<div class="kv"><span>${esc(i.name)}</span><b>${tk(S.month ? i.byMonth[S.month - 1] : i.total)}</b></div>`).join('');
+    return `<details style="border-top:1px solid var(--line);padding:10px 0"><summary class="rl" style="cursor:pointer;list-style:none"><span>${esc(m.name)}</span><span>${tk(a)} <small style="color:var(--mute)">${dist ? Math.round(a / dist * 100) : 0}%</small></span></summary><div class="bar" style="margin:8px 0"><i style="width:${dist ? a / dist * 100 : 0}%"></i></div>${its}</details>`;
   }).join('') + '</div>';
-  h += `<h3>মাস অনুযায়ী ছক, ${y}</h3><div class="tw"><table><thead><tr><th>মাস</th><th style="text-align:right">আয়</th>${an.mainsActual.map(m => `<th style="text-align:right">${m.name}</th>`).join('')}</tr></thead><tbody>` +
-    d.months.map((m, i) => (m.income || m.dist) ? `<tr><td>${m.name}</td><td class="n">${fmt(m.income)}</td>${an.mainsActual.map(x => `<td class="n">${fmt(x.byMonth[i])}</td>`).join('')}</tr>` : '').join('') +
+  h += `<h3>মাস অনুযায়ী ছক, ${y}</h3><div class="tw"><table><thead><tr><th>মাস</th><th style="text-align:right">আয়</th>${an.mainsActual.map(m => `<th style="text-align:right">${esc(m.name)}</th>`).join('')}</tr></thead><tbody>` +
+    d.months.map((m, i) => (m.income || m.dist) ? `<tr><td>${esc(m.name)}</td><td class="n">${fmt(m.income)}</td>${an.mainsActual.map(x => `<td class="n">${fmt(x.byMonth[i])}</td>`).join('')}</tr>` : '').join('') +
     `<tr><td><b>মোট</b></td><td class="n">${fmt(d.totals.income)}</td>${an.mainsActual.map(x => `<td class="n">${fmt(x.total)}</td>`).join('')}</tr></tbody></table></div>`;
   return h;
 }
 
+/* ---------- লেনদেন ---------- */
+const dtf = d => new Intl.DateTimeFormat('bn-BD-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z'));
+async function pTx() {
+  const ks = S.yr0 ? ['yr0', 'm0', 'ty', 'mn'] : ['yr0', 'ty', 'mn'];
+  return filters(ks) + `<input class="srch" id="q" placeholder="খুঁজুন: নাম, বিবরণ, নোট, টাকা, তারিখ" value="${esc(S.q)}" aria-label="খুঁজুন"><div id="txres"></div>`;
+}
+let txSeq = 0;
+async function loadTx() {
+  const my = ++txSeq, box = $('#txres'); if (!box) return;
+  box.innerHTML = '<div class="panel empty">লোড হচ্ছে…</div>';
+  const p = { limit: 20, offset: S.pg * 20 };
+  if (S.ty) p.type = S.ty; if (S.mn) p.main = S.mn; if (S.q.trim()) p.q = S.q.trim();
+  if (S.yr0) { const y = S.yr0, m = S.m0; p.from = m ? `${y}-${pad2(m)}-01` : `${y}-01-01`; p.to = m ? `${y}-${pad2(m)}-${pad2(new Date(y, m, 0).getDate())}` : `${y}-12-31`; }
+  try { const r = await getData('transactions', p); if (my === txSeq) box.innerHTML = txHtml(r); }
+  catch (e) { if (my === txSeq) box.innerHTML = `<div class="warn">${esc(errText(e))}</div>`; }
+}
+function txHtml(r) {
+  if (!r.total) return noData();
+  const pages = Math.max(1, Math.ceil(r.total / r.limit)), cur = Math.floor(r.offset / r.limit) + 1;
+  const chips = Object.keys(r.sumByType).map(t => card(esc(t) + ' (মোট)', tk(r.sumByType[t]))).join('');
+  const rows = r.rows.map(x => {
+    const d = [...new Set([x.item, x.source, x.sourceName].filter(Boolean))].join(' / ');
+    return `<tr><td>${dtf(x.date)}</td><td>${esc(x.type)}</td><td style="white-space:normal;min-width:170px">${esc(d)}${x.note ? `<br><small style="color:var(--mute)">${esc(x.note)}</small>` : ''}</td><td>${esc(x.main || '—')}</td><td class="n">${tk(x.amount)}</td></tr>`;
+  }).join('');
+  return `<p class="note">${fmt(r.total)}টি লেনদেন পাওয়া গেছে। নিচের মোট সব ফলাফলের, শুধু এই পেজের নয়।</p><div class="grid">${chips}</div>
+  <div class="tw" style="margin-top:10px"><table><thead><tr><th>তারিখ</th><th>ধরন</th><th>বিবরণ</th><th>খাত</th><th style="text-align:right">টাকা</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="pg"><button data-pg="-1" ${cur <= 1 ? 'disabled' : ''}>আগের</button><span>${fmt(cur)} / ${fmt(pages)}</span><button data-pg="1" ${cur >= pages ? 'disabled' : ''}>পরের</button></div>`;
+}
+
 /* ---------- পেজ বদল ও প্রদর্শন ---------- */
-const VIEWS = { home: pHome, dash: pDash };
+const VIEWS = { home: pHome, dash: pDash, tx: pTx };
 async function go(page) {
   S.page = page; const my = ++navSeq, p = PAGES.find(x => x[0] === page);
   $('#ttl').textContent = p[1]; nav(); $('#more').hidden = true;
@@ -168,6 +202,7 @@ async function go(page) {
   if (my !== navSeq) return;
   $('#view').innerHTML = html;
   const rt = $('#retry'); if (rt) rt.onclick = () => go(S.page);
+  if (page === 'tx') loadTx();
   S.synced = new Date(); syncLabel(); window.scrollTo(0, 0);
 }
 function syncLabel() {
@@ -179,15 +214,24 @@ function syncLabel() {
 async function refresh() { MEMO.clear(); await go(S.page); }
 
 document.addEventListener('click', e => {
+  const pg = e.target.closest('[data-pg]');
+  if (pg) { S.pg = Math.max(0, S.pg + Number(pg.dataset.pg)); loadTx(); return; }
   const b = e.target.closest('[data-p]'); if (!b) return;
   if (b.dataset.p === 'more') { $('#more').hidden = !$('#more').hidden; return; }
   go(b.dataset.p);
 });
 document.addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.k; if (!k) return;
-  S[k] = (k === 'year' || k === 'month') ? +e.target.value : e.target.value;
+  S[k] = ['year', 'month', 'yr0', 'm0'].includes(k) ? +e.target.value : e.target.value;
   if (k === 'year') S.month = 0;
-  go(S.page);
+  if (k === 'yr0') S.m0 = 0;
+  S.pg = 0; go(S.page);
+});
+let qTimer;
+document.addEventListener('input', e => {
+  if (e.target.id !== 'q') return;
+  clearTimeout(qTimer); const v = e.target.value;
+  qTimer = setTimeout(() => { S.q = v; S.pg = 0; loadTx(); }, 350);
 });
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !sessionStorage.getItem(TK) || !S.meta) return;
