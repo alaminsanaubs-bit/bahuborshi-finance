@@ -10,18 +10,22 @@ const ST = { ok: 'ঠিক আছে', watch: 'সতর্ক: 80%-এর ব�
 const stOf = (b, a) => b === 0 ? (a > 0 ? 'no_budget' : 'none') : a > b ? 'over' : a >= 0.8 * b ? 'watch' : 'ok';
 const stClr = s => s === 'over' || s === 'no_budget' ? 'var(--bad)' : s === 'watch' ? 'var(--gold2)' : 'var(--mute)';
 const yearBars = (labels, vals) => bars(labels, [{ v: vals, c: '#e5b94e' }]);
-// চার্ট: কম বার থাকলে বার সরু রাখে (পুরো প্রস্থ জুড়ে বিশাল ব্লক হয় না) ও মাথায় অঙ্ক দেখায়
+// চার্ট: প্রতিটি বারের মাথায় টাকার অঙ্ক দেখায়। বেশি বার হলে অঙ্ক খাড়া করে লেখে, যাতে মোবাইলেও পড়া যায়
 function bars(labels, series, h = 170) {
-  const W = 360, pl = 4, pb = 22, pt = 16, n = labels.length, gw = (W - pl * 2) / n, bw = Math.min(26, Math.max(3, (gw - 6) / series.length));
+  const n = labels.length, many = n > 4;
+  if (many) h = Math.max(h, 215);
+  const W = 360, pl = 4, pb = 22, pt = many ? 46 : 18, gw = (W - pl * 2) / n, bw = Math.min(26, Math.max(3, (gw - 6) / series.length));
   const mx = Math.max(1, ...series.flatMap(s => s.v));
   let o = `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="চার্ট">`;
   for (let g = 0; g <= 3; g++) { const y = pt + (h - pb - pt) * g / 3; o += `<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="#1f5f44" stroke-width=".6"/>`; }
   labels.forEach((l, i) => {
     const x0 = pl + i * gw + (gw - series.length * bw) / 2;
     series.forEach((s, j) => {
-      const v = s.v[i] || 0, bh = (h - pb - pt) * v / mx, x = x0 + j * bw;
-      o += `<rect x="${x}" y="${h - pb - bh}" width="${bw - 1.5}" height="${bh}" rx="2" fill="${s.c}"/>`;
-      if (n <= 4 && v) o += `<text x="${x + (bw - 1.5) / 2}" y="${h - pb - bh - 4}" text-anchor="middle" font-size="10" fill="#f3f8f4">${fmt(v)}</text>`;
+      const v = s.v[i] || 0, bh = (h - pb - pt) * v / mx, x = x0 + j * bw, cx = x + (bw - 1.5) / 2, top = h - pb - bh;
+      o += `<rect x="${x}" y="${top}" width="${bw - 1.5}" height="${bh}" rx="2" fill="${s.c}"/>`;
+      if (v) o += many
+        ? `<text transform="rotate(-90 ${cx + 3} ${top - 4})" x="${cx + 3}" y="${top - 4}" font-size="8" fill="#f3f8f4">${fmt(v)}</text>`
+        : `<text x="${cx}" y="${top - 4}" text-anchor="middle" font-size="10" fill="#f3f8f4">${fmt(v)}</text>`;
     });
     o += `<text x="${pl + i * gw + gw / 2}" y="${h - 7}" text-anchor="middle" font-size="${n > 8 ? 8 : 9.5}" fill="#9fbcad">${l}</text>`;
   });
