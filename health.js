@@ -57,4 +57,13 @@ async function withHealth(orig, tag, open) {
 }
 VIEWS.home = () => withHealth(_hlHome, '<h3>', false);
 VIEWS.dash = () => withHealth(_hlDash, '<p class="note">', false);
-VIEWS.set = () => withHealth(_hlSet, '<p class="note">', true);
+// সেটিংসে লক্ষ্য ও সীমা দেখাই; মালিককে বদলানোর নিয়মও বলি (এটা Apps Script-এর Script Properties-এ বদলাতে হয়)
+function limitsBlock(h) {
+  if (!h || !h.available) return '';
+  const r = h.rules, owner = S.role === 'owner';
+  return `<h3>স্বাস্থ্য বাতির লক্ষ্য ও সীমা</h3><div class="panel"><div class="kv"><span>জরুরি তহবিলের লক্ষ্য</span><b>${r.EF_TARGET_MONTHS} মাসের খরচ</b></div><div class="kv"><span>ঋণ শোধ: সতর্ক / চাপ</span><b>আয়ের ${Math.round(r.DSR_YELLOW * 100)}% / ${Math.round(r.DSR_RED * 100)}%</b></div><div class="kv"><span>বাজেট: লাল সীমা</span><b>${Math.round(r.BUDGET_RED_OVER * 100)}%</b></div>${owner ? '<p class="note" style="margin:10px 0 0">লক্ষ্য বদলাতে (যেমন ৩ থেকে ৬ মাস): Apps Script → ⚙ Project Settings → Script Properties → নাম <b>EF_TARGET_MONTHS</b>, মান <b>6</b> → Save। কোড বদলাতে বা আবার Deploy করতে হবে না।</p>' : ''}</div>`;
+}
+VIEWS.set = async () => {
+  const page = await withHealth(_hlSet, '<p class="note">', true);
+  try { return page + limitsBlock(await getData('health')); } catch (e) { return page; }
+};
