@@ -130,7 +130,7 @@ call = async function (action, params) {
 };
 
 logout = function (msg) {
-  OFF.lock(); S.stale = 0;
+  OFF.lock(); S.stale = 0; $('#rolebadge').textContent = '';
   if (sessionStorage.getItem(TK) === 'offline') sessionStorage.removeItem(TK);
   _logout(msg);
 };
@@ -139,6 +139,13 @@ go = async function (page) {
   if (!OFF.hasKey()) { logout('নিরাপত্তার জন্য আবার PIN দিয়ে প্রবেশ করুন।'); return; }
   return _go(page);
 };
+
+// লগইনের "মালিক / পরিবার" বাটন: শুধু সুবিধার জন্য; আসল অনুমতি সার্ভার PIN দেখে ঠিক করে
+S.selRole = (function () { try { return localStorage.getItem('mf_role') === 'owner' ? 'owner' : 'family'; } catch (e) { return 'family'; } })();
+const roleMsg = () => S.selRole === 'owner' ? 'এটা মালিকের PIN নয়। পরিবারের PIN হলে ওপরে "পরিবার" বাছুন।' : 'এটা পরিবারের PIN নয়, মালিকের PIN। ওপরে "মালিক" বাছুন।';
+function paintRoles() { document.querySelectorAll('.roles button').forEach(b => b.classList.toggle('on', b.dataset.role === S.selRole)); }
+paintRoles();
+document.querySelectorAll('.roles button').forEach(b => b.addEventListener('click', () => { S.selRole = b.dataset.role; try { localStorage.setItem('mf_role', S.selRole); } catch (e) { /* ঠিক আছে */ } paintRoles(); }));
 
 login = async function () {
   const pin = $('#pin').value, lh = $('#lh'), btn = $('#go');
@@ -150,13 +157,16 @@ login = async function () {
     try { j = await post({ action: 'login', pin: pin }); }
     catch (e) { if (!(e && e.error === 'OFFLINE')) throw e; }
     if (j) {
+      if (j.role !== S.selRole) { post({ action: 'logout', token: j.token }).catch(() => {}); throw { error: 'ROLE_MISMATCH', message: roleMsg() }; }
       sessionStorage.setItem(TK, j.token); sessionStorage.setItem(TE, String(j.expiresAt));
       S.role = j.role; await OFF.unlock(pin, j.role);
     } else {                                   // ইন্টারনেট নেই: ডিভাইসে রাখা তথ্য PIN দিয়ে খুলি
-      S.role = await OFF.offlineLogin(pin);
+      const r = await OFF.offlineLogin(pin);
+      if (r !== S.selRole) { OFF.lock(); throw { error: 'ROLE_MISMATCH', message: roleMsg() }; }
+      S.role = r;
       sessionStorage.setItem(TK, 'offline'); sessionStorage.setItem(TE, String(Date.now() + 4 * 3600 * 1000));
     }
-    $('#pin').value = ''; await start();
+    $('#pin').value = ''; $('#rolebadge').textContent = S.role === 'owner' ? 'মালিক' : 'পরিবার'; await start();
   } catch (e) { lh.style.color = 'var(--bad)'; lh.textContent = errText(e); }
   btn.disabled = false;
 };
