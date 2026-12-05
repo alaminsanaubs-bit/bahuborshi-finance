@@ -18,15 +18,16 @@
   <img class="ic" src="icon-192.png" alt="বহুবর্ষী ফাইন্যান্স">
   <h1>বহুবর্ষী ফাইন্যান্স</h1>
   <p>পারিবারিক আর্থিক হিসাব ২০২৬–২০৩৫</p>
+  <div class="roles" role="group" aria-label="কে প্রবেশ করছেন"><button type="button" class="on" data-role="family">পরিবার</button><button type="button" data-role="owner">মালিক</button></div>
   <input class="pin" id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="••••••" aria-label="PIN">
   <button class="btn" id="go">প্রবেশ করুন</button>
-  <p class="hint" id="lh">আপনার PIN দিয়ে প্রবেশ করুন।</p>
+  <p class="hint" id="lh">কে প্রবেশ করছেন বেছে PIN দিন।</p>
  </div>
 </section>
 <div id="app" hidden>
  <aside id="side"></aside>
  <main>
-  <div class="top"><h2 id="ttl"></h2><button class="chip ok" id="sync" aria-label="রিফ্রেশ">রিফ্রেশ</button><img class="av" src="profile.jpg" alt="প্রোফাইল"></div>
+  <div class="top"><h2 id="ttl"></h2><span class="chip" id="rolebadge"></span><button class="chip ok" id="sync" aria-label="রিফ্রেশ">রিফ্রেশ</button><img class="av" src="profile.jpg" alt="প্রোফাইল"></div>
   <div id="banner"></div>
   <div id="view"></div>
  </main>
@@ -40,6 +41,7 @@
 <script src="pages4.js"></script>
 <script src="pages5.js"></script>
 <script src="pages6.js"></script>
+<script src="tx2.js"></script>
 <script src="dash2.js"></script>
 <script src="health.js"></script>
 <script src="offline.js"></script>
