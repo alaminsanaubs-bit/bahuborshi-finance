@@ -1,9 +1,9 @@
 /* বহুবর্ষী ফাইন্যান্স — Service Worker
    শুধু অ্যাপের নিজের ফাইল ও ফন্ট ক্যাশ করে, যাতে ইন্টারনেট ছাড়াও অ্যাপ খোলে।
    সার্ভারের আর্থিক তথ্য (API) কখনো এখানে ক্যাশ হয় না; সেগুলো আলাদা, এনক্রিপ্ট করা জায়গায় থাকে। */
-const V = 'mf-v4';
+const V = 'mf-v6';
 const FONTS = 'mf-fonts';
-const SHELL = ['./', 'index.html', 'style.css', 'config.js', 'app.js', 'pages2.js', 'pages3.js', 'pages4.js', 'pages5.js', 'pages6.js', 'tx2.js', 'dash2.js', 'health.js', 'offline.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-48.png', 'profile.jpg'];
+const SHELL = ['./', 'index.html', 'style.css', 'config.js', 'app.js', 'pages2.js', 'pages3.js', 'pages4.js', 'pages5.js', 'pages6.js', 'tx2.js', 'dash2.js', 'health.js', 'offline.js', 'pinpad.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'profile.jpg'];
 
 self.addEventListener('install', e => {
   // একটা ফাইল না পেলেও বাকিগুলো ক্যাশ হবে (পুরো ইনস্টল ব্যর্থ হবে না)
