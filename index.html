@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#06251a">
 <title>বহুবর্ষী ফাইন্যান্স</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -19,9 +19,11 @@
   <h1>বহুবর্ষী ফাইন্যান্স</h1>
   <p>পারিবারিক আর্থিক হিসাব ২০২৬–২০৩৫</p>
   <div class="roles" role="group" aria-label="কে প্রবেশ করছেন"><button type="button" class="on" data-role="family">পরিবার</button><button type="button" data-role="owner">মালিক</button></div>
-  <input class="pin" id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="••••••" aria-label="PIN">
-  <button class="btn" id="go">প্রবেশ করুন</button>
+  <div class="dots" id="dots" aria-hidden="true"></div>
   <p class="hint" id="lh">কে প্রবেশ করছেন বেছে PIN দিন।</p>
+  <div class="pad" id="pad" role="group" aria-label="PIN প্যাড"><button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><button type="button" data-k="ok" aria-label="নিশ্চিত">✓</button><button type="button" data-k="0">0</button><button type="button" data-k="back" aria-label="মুছুন">⌫</button></div>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" hidden aria-label="PIN">
+  <button class="btn" id="go" hidden>প্রবেশ করুন</button>
  </div>
 </section>
 <div id="app" hidden>
@@ -45,5 +47,6 @@
 <script src="dash2.js"></script>
 <script src="health.js"></script>
 <script src="offline.js"></script>
+<script src="pinpad.js"></script>
 </body>
 </html>
